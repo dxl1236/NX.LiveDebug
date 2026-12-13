@@ -18,6 +18,13 @@
 
 * **完整异常链路与 VS 断点调试**：保留反射调用展开后的真实异常类型与堆栈；支持 Visual Studio 附加到 `ugraf.exe` 命中断点并查看变量。
 
+- **真实进程内主线程执行**：Agent 常驻于 `ugraf.exe` 进程内，通过 `NxMainThreadDispatcher` 将所有 NXOpen API 调用调度至 NX UI 主线程（`ThreadId=1`）执行，避免跨线程调用导致崩溃。
+- **零外部依赖 MCP Server**：内置符合 MCP `2025-03-26`（JSON-RPC 2.0 STDIO）规范的服务器，开箱接入 Codex 等 AI 编程客户端，提供 13 个即用工具。
+- **模型前后快照与断言引擎**：插件执行前后自动捕获 `ModelSnapshot`（`bodyCount`、`solidBodyCount`、`sheetBodyCount`、`featureCount`、`objectCount`、`partName` 等），支持 `delta` / `eq` / `gt` / `same` 等自动化断言。
+- **版本化隔离部署**：每次构建自动部署到独立的 `Builds/Build_XXX` 目录并跳过系统运行时 DLL，规避 .NET Framework 同名程序集加载冲突。
+- **无损撤销工作流**：支持在建模测试前设置可见撤销标记，验证后一键 `undo` 恢复测试部件，不留下残留几何体。
+- **完整异常链路与 VS 断点调试**：保留反射调用展开后的真实异常类型与堆栈；支持 Visual Studio 附加到 `ugraf.exe` 命中断点并查看变量。
+
 ## 架构概览
 
 ```
@@ -138,6 +145,8 @@ dotnet run --project src/NX.LiveDebug.Host -- part <pid>
 
 ```
 
+---
+
 ## 在 Codex / MCP 中使用
 
 ### 1. 接入 Codex MCP Server
@@ -158,12 +167,12 @@ args = [
 
 重启 Codex MCP 服务后，即可使用全部 **13 个 MCP 工具**：
 
-| 分类 | 工具名 | 说明 | 
+| 分类 | 工具名 | 说明 |
 | ----- | ----- | ----- | 
-| 环境与进程 | `nx_detect_installations` / `nx_get_status` / `nx_launch_instance` | 探测 NX 安装 / 列出运行中进程 / 启动隔离实例 | 
-| 诊断与恢复 | `nx_probe` / `nx_get_model_state` / `nx_get_part_snapshot` | 检查在线状态 / 读取 NX 状态 / 获取模型快照 | 
-| 日志与异常 | `nx_get_logs` / `nx_get_last_exception` / `nx_undo_last` | 读取 Agent 日志 / 最近异常堆栈 / 撤销测试改动 | 
-| 编译与验证 | `nx_build_project` / `nx_deploy_plugin` / `nx_run_plugin` / `nx_verify_plugin` | 编译项目 / 版本化部署 / 运行插件 / 运行并断言 | 
+| 环境与进程 | `nx_detect_installations` / `nx_get_status` / `nx_launch_instance` | 探测 NX 安装 / 列出运行中进程 / 启动隔离实例 |
+| 诊断与恢复 | `nx_probe` / `nx_get_model_state` / `nx_get_part_snapshot` | 检查在线状态 / 读取 NX 状态 / 获取模型快照 |
+| 日志与异常 | `nx_get_logs` / `nx_get_last_exception` / `nx_undo_last` | 读取 Agent 日志 / 最近异常堆栈 / 撤销测试改动 |
+| 编译与验证 | `nx_build_project` / `nx_deploy_plugin` / `nx_run_plugin` / `nx_verify_plugin` | 编译项目 / 版本化部署 / 运行插件 / 运行并断言 |
 
 ### 2. 加载到 Codex 后的实战工作流
 
@@ -188,6 +197,8 @@ args = [
 5. **启动独立隔离 NX 实例**：
 
    > “帮我启动一个新的独立 NX 实例。”（Codex 调用 `nx_launch_instance` 返回新 PID，你在新窗口 `Ctrl+U` 加载 Agent 后即可隔离测试）。
+
+---
 
 ## 插件开发与 CLI 进阶使用
 
@@ -233,12 +244,12 @@ dotnet run --project src/NX.LiveDebug.Host -- undo <pid>
 
 **支持的断言规则字段**：
 
-| 类别 | 支持值 | 说明 | 
+| 类别 | 支持值 | 说明 |
 | ----- | ----- | ----- | 
-| 数值字段 (`field`) | `bodyCount` / `solidBodyCount` / `sheetBodyCount` / `featureCount` / `objectCount` | 配合 `expected`（整数）比较 | 
-| 字符串字段 (`field`) | `partName` / `partFullPath` | 配合 `expectedString`（字符串）比较 | 
-| 数值操作符 (`op`) | `eq` / `ne` / `gt` / `gte` / `lt` / `lte` / `delta` | `delta` 表示 `after - before == expected` | 
-| 字符串操作符 (`op`) | `eq` / `ne` / `same` | `same` 表示执行前后字符串值不变 | 
+| 数值字段 (`field`) | `bodyCount` / `solidBodyCount` / `sheetBodyCount` / `featureCount` / `objectCount` | 配合 `expected`（整数）比较 |
+| 字符串字段 (`field`) | `partName` / `partFullPath` | 配合 `expectedString`（字符串）比较 |
+| 数值操作符 (`op`) | `eq` / `ne` / `gt` / `gte` / `lt` / `lte` / `delta` | `delta` 表示 `after - before == expected` |
+| 字符串操作符 (`op`) | `eq` / `ne` / `same` | `same` 表示执行前后字符串值不变 |
 
 ### 3. Visual Studio 源码断点调试
 
@@ -249,20 +260,22 @@ dotnet run --project src/NX.LiveDebug.Host -- undo <pid>
 
 确保被调试的 DLL 与 `.pdb` 来自同一次构建（如同一 `Builds/Build_XXX` 目录），在 VS 中选择**托管代码**类型附加到 `ugraf.exe` 并设置断点，随后通过 `exec`/`verify` 或 MCP `nx_run_plugin` 触发即可。
 
+---
+
 ## 命令行与环境变量速查
 
-| CLI 命令 | 说明 | 
+| CLI 命令 | 说明 |
 | ----- | ----- | 
-| `detect` / `list` / `launch` | 识别 NX 安装 / 列出运行中 NX 进程 / 启动独立 NX 实例 | 
-| `ping <pid>` / `probe <pid>` | 纯文本探针 / JSON 探针检查 Agent 在线 | 
-| `status <pid>` / `part <pid>` | 获取 NX 会话状态 / 当前工作部件完整快照 | 
-| `logs <pid>` / `exception <pid>` | 读取 Agent 日志尾部（最多 200 行）/ 最近一次异常 | 
-| `undo <pid>` / `shutdown <pid>` | 撤销到最近可见标记 / 关闭 Agent Named Pipe 服务 | 
+| `detect` / `list` / `launch` | 识别 NX 安装 / 列出运行中 NX 进程 / 启动独立 NX 实例 |
+| `ping <pid>` / `probe <pid>` | 纯文本探针 / JSON 探针检查 Agent 在线 |
+| `status <pid>` / `part <pid>` | 获取 NX 会话状态 / 当前工作部件完整快照 |
+| `logs <pid>` / `exception <pid>` | 读取 Agent 日志尾部（最多 200 行）/ 最近一次异常 |
+| `undo <pid>` / `shutdown <pid>` | 撤销到最近可见标记 / 关闭 Agent Named Pipe 服务 |
 | `build <项目或目录> [Debug\|Release]` | 编译插件项目 | 
-| `deploy <源目录> [Builds根目录]` | 版本化部署 DLL/PDB 到 `Build_XXX` | 
-| `exec <pid> <dll> [type] [method] [json]` | 在 NX UI 主线程执行插件 | 
-| `verify <pid> <dll> [type] [method] [json] <assertionsJson>` | 执行插件并校验前后快照断言 | 
-| `--mcp` | 启动 MCP STDIO Server | 
+| `deploy <源目录> [Builds根目录]` | 版本化部署 DLL/PDB 到 `Build_XXX` |
+| `exec <pid> <dll> [type] [method] [json]` | 在 NX UI 主线程执行插件 |
+| `verify <pid> <dll> [type] [method] [json] <assertionsJson>` | 执行插件并校验前后快照断言 |
+| `--mcp` | 启动 MCP STDIO Server |
 
 **环境变量**：
 
