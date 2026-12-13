@@ -1,0 +1,40 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net462</TargetFramework>
+    <LangVersion>6.0</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+
+    <AssemblyName>NX.LiveDebug.Agent</AssemblyName>
+    <RootNamespace>NX.LiveDebug.Agent</RootNamespace>
+  </PropertyGroup>
+
+
+  <ItemGroup>
+    <ProjectReference Include="..\NX.LiveDebug.Contracts\NX.LiveDebug.Contracts.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Reference Include="NXOpen">
+      <HintPath>E:\Program Files\Siemens\NX 12.0\NXBIN\managed\NXOpen.dll</HintPath>
+      <Private>False</Private>
+    </Reference>
+    <Reference Include="System.Windows.Forms" />
+    <Reference Include="NXOpen.UF">
+      <HintPath>E:\Program Files\Siemens\NX 12.0\NXBIN\managed\NXOpen.UF.dll</HintPath>
+      <Private>False</Private>
+    </Reference>
+
+    <Reference Include="NXOpen.Utilities">
+      <HintPath>E:\Program Files\Siemens\NX 12.0\NXBIN\managed\NXOpen.Utilities.dll</HintPath>
+      <Private>False</Private>
+    </Reference>
+
+    <Reference Include="NXOpenUI">
+      <HintPath>E:\Program Files\Siemens\NX 12.0\NXBIN\managed\NXOpenUI.dll</HintPath>
+      <Private>False</Private>
+    </Reference>
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,15 @@
+# Visual Studio / IDE
+.vs/
+.vscode/
+*.user
+*.suo
+
+
+# .NET 构建产物
+bin/
+obj/
+
+# 运行时部署产物
+Builds/Agent/
+Builds/Build_*/
+Builds/*Probe/

@@ -1,0 +1,65 @@
+# MCP Server（第四阶段）
+
+## 概述
+
+Host 以 `dotnet NX.LiveDebug.Host.dll --mcp` 启动 MCP STDIO Server：
+- 协议：MCP 2025-03-26 / JSON-RPC 2.0，换行分帧（每行一条消息）。
+- 传输：stdin 收请求，stdout 只发协议帧，日志写 stderr。
+- 依赖：零外部 NuGet 包，手写最小协议栈（`McpServer.cs` + `ToolCatalog.cs`）。
+
+## 工具清单（13 个）
+
+| 工具 | 功能 |
+|---|---|
+| `nx_detect_installations` | 识别本机 NX 安装 |
+| `nx_get_status` | 列出 NX 进程与 Agent 管道 |
+| `nx_launch_instance` | 启动独立 NX 实例 |
+| `nx_probe` | 检查 Agent 在线 |
+| `nx_get_model_state` | NX 版本/工作部件/Body/Feature 计数 |
+| `nx_get_part_snapshot` | 当前部件模型快照 |
+| `nx_get_logs` | Agent 日志尾部 |
+| `nx_get_last_exception` | 最近异常 |
+| `nx_undo_last` | 撤销到最近可见标记（测试后恢复模型） |
+| `nx_build_project` | 编译插件项目 |
+| `nx_deploy_plugin` | 版本化部署 DLL/PDB |
+| `nx_run_plugin` | 加载并反射运行插件 |
+| `nx_verify_plugin` | 运行插件 + 前后快照断言 |
+
+`nx_verify_plugin` 的 `assertions` 参数为 JSON 数组字符串，规则字段：
+- `field`：`bodyCount` / `featureCount` / `partName` / `partFullPath` / `solidBodyCount` / `sheetBodyCount` / `objectCount`
+- `op`：`eq` / `ne` / `gt` / `gte` / `lt` / `lte` / `delta`（delta = after-before）/ `same`（字符串前后相同）
+- `expected`（数值）/ `expectedString`（字符串）/ `description`
+
+示例：
+```json
+[{"field":"featureCount","op":"delta","expected":1,"description":"建块后特征+1"}]
+```
+
+## 接入 Codex
+
+见 `config/codex.config.toml`，合并到 `~/.codex/config.toml` 后重启 MCP 服务。
+
+## 验证结果（2026-12-13 真机）
+
+| 项 | 结论 | 证据 |
+|---|---|---|
+| initialize 帧 | ✅ | 回显 protocolVersion=2025-03-26，capabilities.tools，serverInfo |
+| tools/list | ✅ | 13 个工具全部列出，inputSchema 全部 JSON 合法 |
+| tools/call nx_get_model_state | ✅ | 真机返回 nxVersion=12.0.2.9、workPart=ASSA_dwg |
+| tools/call nx_probe | ✅ | "Agent online." |
+| tools/call nx_verify_plugin | ✅ | assertion.passed=true、executedOnMainThread=true |
+| 异常处理 | ✅ | schema 非法曾导致崩溃，已修：HandleLine 加 try/catch 返回 -32603，不终止 stdio 循环 |
+
+## 本阶段发现并修复的 Bug
+
+1. `nx_verify_plugin` 的 inputSchema 手工拼字符串时少了一层大括号，`nx_run_plugin`/`nx_verify_plugin` 的 schema 非法 JSON，导致 tools/list 崩溃。已补齐 `"{" + props + "}"` 并加全量 schema 校验（13/13 合法）。
+2. 工具返回序列化为 PascalCase，与 CLI 输出不一致。已统一为 camelCase。
+3. HandleLine 无异常保护，单个工具定义错误会终止整个 MCP 循环。已加保护，内部异常按 JSON-RPC -32603 返回。
+
+## 断言引擎（第三阶段，MCP 复用）
+
+断言引擎 `AssertionEngine.cs` 位于 Host 侧，纯数据比较、不触及 NX API：
+- 离线单测 8/8 通过（空规则、delta 通过/失败、gte、partName same/eq、混合规则、null 快照）。
+- 真机双向验证：probe 场景断言 delta=1 → 正确判失败（退出码 5）；断言 delta=0 + partName same → 正确判通过（退出码 0）。
+
+命令行等价入口：`verify <pid> <dll> [type] [method] [context] <assertionsJson>`。

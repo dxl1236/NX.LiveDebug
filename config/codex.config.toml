@@ -1,0 +1,17 @@
+# NX.LiveDebug MCP Server —— Codex 配置
+#
+# 将以下内容合并到 ~/.codex/config.toml，然后重启 Codex 的 MCP 服务。
+# Host 以 --mcp 参数进入 MCP STDIO 模式：stdout 专用于 JSON-RPC 帧。
+#
+# 注意：路径按本机实际位置调整；Windows 路径在 TOML 中用正斜杠。
+
+[mcp_servers.nx_live_debug]
+command = "dotnet"
+args = [
+    "E:/Git/source/NXLiveDebug/src/NX.LiveDebug.Host/bin/Debug/net8.0-windows/NX.LiveDebug.Host.dll",
+    "--mcp"
+]
+
+# 可选：设置构建产物根目录环境变量
+# [mcp_servers.nx_live_debug.env]
+# NXLIVEDEBUG_BUILDS = "E:/Git/source/NXLiveDebug/Builds"
