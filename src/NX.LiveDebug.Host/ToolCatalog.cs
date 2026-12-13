@@ -215,10 +215,11 @@ namespace NX.LiveDebug.Host
             list.Add(new ToolDefinition
             {
                 Name = "nx_build_project",
-                Description = "编译 NX 插件项目（dotnet build），支持传入 .csproj 路径或包含 .csproj 的目录。",
+                Description = "编译 NX 插件项目；可选择传入唯一构建身份，避免 NX 同一会话复用旧版同名程序集。",
                 InputSchema = Schema(
                     "{\"projectPath\":{\"type\":\"string\",\"description\":\"项目 .csproj 路径或项目目录\"}," +
-                    "\"configuration\":{\"type\":\"string\",\"description\":\"Debug 或 Release，默认 Debug\"}}",
+                    "\"configuration\":{\"type\":\"string\",\"description\":\"Debug 或 Release，默认 Debug\"}," +
+                    "\"uniqueAssemblyIdentity\":{\"type\":\"boolean\",\"description\":\"传入 LiveDebugBuildIdentity 属性供项目生成唯一 AssemblyName\"}}",
                     "[\"projectPath\"]"),
                 Handler = a =>
                 {
@@ -226,7 +227,9 @@ namespace NX.LiveDebug.Host
                     if (string.IsNullOrEmpty(project) || (!File.Exists(project) && !Directory.Exists(project)))
                         return Fail("项目文件或目录不存在: " + project);
                     string config = a.Str("configuration", "Debug");
-                    var result = BuildManager.Build(project, config);
+                    bool uniqueAssemblyIdentity = string.Equals(
+                        a.Str("uniqueAssemblyIdentity", "false"), "true", StringComparison.OrdinalIgnoreCase);
+                    var result = BuildManager.Build(project, config, 180000, uniqueAssemblyIdentity);
                     return new ToolOutcome
                     {
                         Text = "exitCode=" + result.ExitCode + "\n" + result.Output,

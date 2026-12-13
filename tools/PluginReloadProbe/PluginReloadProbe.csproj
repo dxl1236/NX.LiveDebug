@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net462</TargetFramework>
+    <LangVersion>6.0</LangVersion>
+    <AssemblyName>NX.LiveDebug.PluginReloadProbe</AssemblyName>
+    <RootNamespace>NX.LiveDebug.PluginReloadProbe</RootNamespace>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(LiveDebugBuildIdentity)' != ''">
+    <AssemblyName>NX.LiveDebug.PluginReloadProbe.$(LiveDebugBuildIdentity)</AssemblyName>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(ProbeMarker)' == ''">
+    <ProbeMarker>PROBE_DEFAULT</ProbeMarker>
+  </PropertyGroup>
+  <PropertyGroup>
+    <DefineConstants>$(DefineConstants);PROBE_MARKER_$(ProbeMarker)</DefineConstants>
+  </PropertyGroup>
+</Project>

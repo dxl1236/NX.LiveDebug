@@ -8,7 +8,7 @@ using NX.LiveDebug.Contracts;
 namespace NX.LiveDebug.Agent
 {
     /// <summary>
-    /// 测试插件加载器。在 NX 进程内通过 Assembly.LoadFrom 加载 DLL，
+    /// 测试插件加载器。在 NX 进程内以独立加载上下文加载 DLL，
     /// 并定位指定的静态方法入口。
     ///
     /// 约定：入口为 public static string Method(string jsonContext)。
@@ -46,7 +46,27 @@ namespace NX.LiveDebug.Agent
             DateTime started = DateTime.Now;
             Stopwatch sw = Stopwatch.StartNew();
 
+            // Byte-array loading does not isolate assemblies with the same identity
+            // in the NX .NET Framework AppDomain. Require each build to have a
+            // unique assembly identity; otherwise fail clearly instead of silently
+            // returning an already-loaded version.
+            byte[] assemblyBytes = File.ReadAllBytes(assemblyPath);
+            string pdbPath = Path.ChangeExtension(assemblyPath, ".pdb");
+            AssemblyName requestedIdentity = AssemblyName.GetAssemblyName(assemblyPath);
+            Assembly alreadyLoaded = FindLoadedAssembly(requestedIdentity);
+            if (alreadyLoaded != null)
+            {
+                string loadedPath = SafeAssemblyLocation(alreadyLoaded);
+                if (!string.Equals(loadedPath, Path.GetFullPath(assemblyPath), StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidOperationException(
+                        "检测到相同程序集身份已加载，拒绝静默执行旧版本。请为每次插件构建设置唯一 AssemblyName。" +
+                        " requested=" + assemblyPath + " loaded=" + loadedPath +
+                        " identity=" + requestedIdentity.FullName);
+            }
+
             Assembly assembly = Assembly.LoadFrom(assemblyPath);
+            AgentLog.Info("Loaded plugin: " + assemblyPath + " identity=" + assembly.FullName +
+                " symbols=" + File.Exists(pdbPath));
 
             Type type = assembly.GetType(typeName, false);
             if (type == null)
@@ -87,6 +107,25 @@ namespace NX.LiveDebug.Agent
                 ElapsedMs = sw.ElapsedMilliseconds,
                 ExecutedOnMainThread = true
             };
+        }
+
+        private static Assembly FindLoadedAssembly(AssemblyName identity)
+        {
+            Assembly[] loaded = AppDomain.CurrentDomain.GetAssemblies();
+            for (int i = 0; i < loaded.Length; i++)
+            {
+                AssemblyName candidate = loaded[i].GetName();
+                if (string.Equals(candidate.Name, identity.Name, StringComparison.OrdinalIgnoreCase) &&
+                    string.Equals(candidate.Version, identity.Version))
+                    return loaded[i];
+            }
+            return null;
+        }
+
+        private static string SafeAssemblyLocation(Assembly assembly)
+        {
+            try { return Path.GetFullPath(assembly.Location); }
+            catch { return "<location unavailable>"; }
         }
 
         /// <summary>

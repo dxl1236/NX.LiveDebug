@@ -13,7 +13,8 @@
 
 param(
     [int]$TargetPid = 0,
-    [switch]$LaunchVs
+    [switch]$LaunchVs,
+    [switch]$Detach
 )
 
 $ErrorActionPreference = "Stop"
@@ -83,17 +84,45 @@ if (-not $target) {
     exit 2
 }
 
-# 尝试通过 ROT 获取已运行的 VS DTE 实例并附加。
+# Marshal.GetActiveObject 被 .NET 5+ 移除；用 oleaut32 的原生 API，兼容
+# Windows PowerShell 5.1 和 PowerShell 7+。
 $attached = $false
 try {
-    $dte = [Runtime.InteropServices.Marshal]::GetActiveObject("VisualStudio.DTE")
+    if (-not ([System.Management.Automation.PSTypeName]'NxLiveDebug.RunningObject').Type) {
+        Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+namespace NxLiveDebug {
+    public static class RunningObject {
+        [DllImport("oleaut32.dll", PreserveSig = false)]
+        private static extern void GetActiveObject(ref Guid rclsid, IntPtr reserved,
+            [MarshalAs(UnmanagedType.Interface)] out object instance);
+        public static object Get(string progId) {
+            Guid clsid;
+            CLSIDFromProgID(progId, out clsid);
+            object instance;
+            GetActiveObject(ref clsid, IntPtr.Zero, out instance);
+            return instance;
+        }
+        [DllImport("ole32.dll", CharSet = CharSet.Unicode, PreserveSig = false)]
+        private static extern void CLSIDFromProgID(string progId, out Guid clsid);
+    }
+}
+'@
+    }
+    $dte = [NxLiveDebug.RunningObject]::Get("VisualStudio.DTE")
     if ($dte) {
         $processes = $dte.Debugger.LocalProcesses
         foreach ($proc in $processes) {
             if ($proc.ProcessID -eq $TargetPid) {
-                $proc.Attach()
+                if ($Detach) {
+                    $proc.Detach()
+                    Write-Host "已通过 DTE 从 NX 进程 PID=$TargetPid 断开调试器。" -ForegroundColor Green
+                } else {
+                    $proc.Attach()
+                    Write-Host "已通过 DTE 自动附加到 NX 进程 PID=$TargetPid。" -ForegroundColor Green
+                }
                 $attached = $true
-                Write-Host "已通过 DTE 自动附加到 NX 进程 PID=$TargetPid。" -ForegroundColor Green
                 break
             }
         }
@@ -112,6 +141,10 @@ if (-not $attached -and $LaunchVs -and $devenv) {
 }
 
 if (-not $attached) {
+    if ($Detach) {
+        Write-Host "DTE 已连接，但没有找到 PID=$TargetPid 的调试进程。" -ForegroundColor Yellow
+        exit 4
+    }
     Write-Host "`n自动附加未成功。请手动附加:"
     Write-Host "  Visual Studio -> 调试 -> 附加到进程 -> 选择 ugraf.exe PID=$TargetPid"
     Write-Host "  目标进程路径: $($target.Path)"

@@ -21,7 +21,8 @@ namespace NX.LiveDebug.Host
         public static BuildResult Build(
             string projectPath,
             string configuration,
-            int timeoutMs = 180000)
+            int timeoutMs = 180000,
+            bool uniqueAssemblyIdentity = false)
         {
             if (string.IsNullOrEmpty(projectPath))
                 throw new FileNotFoundException("项目路径不能为空。");
@@ -42,10 +43,14 @@ namespace NX.LiveDebug.Host
                 configuration = "Debug";
 
             Encoding utf8 = new UTF8Encoding(false);
+            string buildIdentity = Guid.NewGuid().ToString("N");
+            string arguments = "build \"" + projectPath + "\" -c " + configuration + " -v m";
+            if (uniqueAssemblyIdentity)
+                arguments += " -p:LiveDebugBuildIdentity=" + buildIdentity;
+
             ProcessStartInfo startInfo = new ProcessStartInfo("dotnet")
             {
-                Arguments = "build \"" + projectPath +
-                            "\" -c " + configuration + " -v m",
+                Arguments = arguments,
                 RedirectStandardOutput = true,
                 RedirectStandardError = true,
                 StandardOutputEncoding = utf8,
@@ -81,7 +86,9 @@ namespace NX.LiveDebug.Host
                 {
                     Success = process.ExitCode == 0,
                     ExitCode = process.ExitCode,
-                    Output = combined
+                    Output = uniqueAssemblyIdentity
+                        ? "Assembly identity suffix: " + buildIdentity + Environment.NewLine + combined
+                        : combined
                 };
             }
         }
