@@ -211,6 +211,18 @@ namespace NX.LiveDebug.Host
                 Schema("{\"pid\":{\"type\":\"integer\",\"description\":\"NX 进程 PID\"}}", "[\"pid\"]"),
                 "undo_last"));
 
+            list.Add(AgentTool(
+                "nx_cancel_plugin",
+                "请求协作式取消：设置 Agent 进程内取消标志。长耗时插件需在循环中轮询 AgentCancellation.IsRequested 才能响应；不配合的插件只能靠 exec 超时兜底。该命令并发送达，不等待 NX 主线程。",
+                Schema("{\"pid\":{\"type\":\"integer\",\"description\":\"NX 进程 PID\"}}", "[\"pid\"]"),
+                "cancel"));
+
+            list.Add(AgentTool(
+                "nx_runtime_status",
+                "运行时诊断：返回 Agent 当前活跃客户端连接数与取消标志状态。",
+                Schema("{\"pid\":{\"type\":\"integer\",\"description\":\"NX 进程 PID\"}}", "[\"pid\"]"),
+                "get_runtime_status"));
+
             // 5. nx_build_project
             list.Add(new ToolDefinition
             {
@@ -265,6 +277,49 @@ namespace NX.LiveDebug.Host
 
             // 8. nx_verify_plugin —— 运行插件 + 前后快照断言
             list.Add(RunPluginTool(true));
+
+            // 9. nx_run_source —— 在 NX 进程内即时编译 C# 源码并执行，无需编译部署 DLL。
+            //    前提（CodeDom / NXOpen 引用可抓）已由 nx-ai-bridge selfcheck 在真机验证。
+            list.Add(new ToolDefinition
+            {
+                Name = "nx_run_source",
+                Description = "在 NX 进程内用 CodeDom 即时编译 C# 源码并执行约定入口 public static string Run(string context)，无需编译部署 DLL。源码须为 C# 5 语法；可 using NXOpen 与 NX.LiveDebug.Contracts（后者可用 AgentTrace.Emit 埋点）。返回前后快照、轨迹与返回值；编译错误按行号结构化返回。注意：这会以用户权限执行任意代码，仅用于受控测试。",
+                InputSchema = Schema(
+                    "{\"pid\":{\"type\":\"integer\",\"description\":\"NX 进程 PID\"}," +
+                    "\"code\":{\"type\":\"string\",\"description\":\"C# 源码字符串，需含 public static string Run(string context)\"}," +
+                    "\"typeName\":{\"type\":\"string\",\"description\":\"可选：入口类型全名；省略则自动扫描含约定入口的类型\"}," +
+                    "\"methodName\":{\"type\":\"string\",\"description\":\"入口方法名，默认 Run\"}," +
+                    "\"context\":{\"type\":\"string\",\"description\":\"传给入口的 JSON 上下文字符串，默认 {}\"}}",
+                    "[\"pid\",\"code\"]"),
+                Handler = a =>
+                {
+                    int pid = a.Int("pid", 0);
+                    string code = a.Str("code");
+                    if (pid <= 0)
+                        return Fail("缺少有效 pid。");
+                    if (string.IsNullOrWhiteSpace(code))
+                        return Fail("缺少源码 code。");
+
+                    string typeName = a.Str("typeName");
+                    if (string.IsNullOrEmpty(typeName))
+                        typeName = null;
+                    string methodName = a.Str("methodName", "Run");
+                    string context = a.Str("context", "{}");
+
+                    var payload = new NxRequestPayload
+                    {
+                        SourceCode = code,
+                        TypeName = typeName,
+                        MethodName = methodName,
+                        Context = context
+                    };
+                    return SendAgent(
+                        pid,
+                        "run_source",
+                        payload,
+                        PipeClient.ResolveExecTimeoutMs());
+                }
+            });
 
             return list;
         }

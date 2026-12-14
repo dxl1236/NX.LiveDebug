@@ -7,7 +7,7 @@ Host 以 `dotnet NX.LiveDebug.Host.dll --mcp` 启动 MCP STDIO Server：
 - 传输：stdin 收请求，stdout 只发协议帧，日志写 stderr。
 - 依赖：零外部 NuGet 包，手写最小协议栈（`McpServer.cs` + `ToolCatalog.cs`）。
 
-## 工具清单（13 个）
+## 工具清单（16 个）
 
 | 工具 | 功能 |
 |---|---|
@@ -20,10 +20,15 @@ Host 以 `dotnet NX.LiveDebug.Host.dll --mcp` 启动 MCP STDIO Server：
 | `nx_get_logs` | Agent 日志尾部 |
 | `nx_get_last_exception` | 最近异常 |
 | `nx_undo_last` | 撤销到最近可见标记（测试后恢复模型） |
+| `nx_cancel_plugin` | 请求协作式取消（长任务插件需轮询取消标志） |
+| `nx_runtime_status` | 运行时诊断：活跃连接数与取消标志 |
 | `nx_build_project` | 编译插件项目 |
 | `nx_deploy_plugin` | 版本化部署 DLL/PDB |
 | `nx_run_plugin` | 加载并反射运行插件 |
 | `nx_verify_plugin` | 运行插件 + 前后快照断言 |
+| `nx_run_source` | 在 NX 内即时编译 C# 源码并执行，无需部署 DLL |
+
+`nx_run_source` 的 `code` 参数为 C# 源码字符串，须含 `public static string Run(string context)`；可选 `typeName`/`methodName`/`context`。源码可 `using NXOpen` 与 `using NX.LiveDebug.Contracts`（后者可用 `AgentTrace.Emit` 埋点）。编译错误按行号结构化返回。前提已由 nx-ai-bridge selfcheck 在 NX 12.0.2.9 真机验证，详见 LIVE-VERIFICATION.md 第十一节。
 
 `nx_verify_plugin` 的 `assertions` 参数为 JSON 数组字符串，规则字段：
 - `field`：`bodyCount` / `featureCount` / `partName` / `partFullPath` / `solidBodyCount` / `sheetBodyCount` / `objectCount`
@@ -39,7 +44,7 @@ Host 以 `dotnet NX.LiveDebug.Host.dll --mcp` 启动 MCP STDIO Server：
 
 见 `config/codex.config.toml`，合并到 `~/.codex/config.toml` 后重启 MCP 服务。
 
-## 验证结果（2026-12-13 真机）
+## 验证结果（2026-12-13 真机，历史记录；最新工具数 16 见 LIVE-VERIFICATION.md 第十一节）
 
 | 项 | 结论 | 证据 |
 |---|---|---|
@@ -52,7 +57,7 @@ Host 以 `dotnet NX.LiveDebug.Host.dll --mcp` 启动 MCP STDIO Server：
 
 ## 本阶段发现并修复的 Bug
 
-1. `nx_verify_plugin` 的 inputSchema 手工拼字符串时少了一层大括号，`nx_run_plugin`/`nx_verify_plugin` 的 schema 非法 JSON，导致 tools/list 崩溃。已补齐 `"{" + props + "}"` 并加全量 schema 校验（13/13 合法）。
+1. `nx_verify_plugin` 的 inputSchema 手工拼字符串时少了一层大括号，`nx_run_plugin`/`nx_verify_plugin` 的 schema 非法 JSON，导致 tools/list 崩溃。已补齐 `"{" + props + "}"` 并加全量 schema 校验（当时 13/13 合法）。
 2. 工具返回序列化为 PascalCase，与 CLI 输出不一致。已统一为 camelCase。
 3. HandleLine 无异常保护，单个工具定义错误会终止整个 MCP 循环。已加保护，内部异常按 JSON-RPC -32603 返回。
 

@@ -13,7 +13,10 @@ namespace NX.LiveDebug.Agent
     /// </summary>
     public static class ModelInspector
     {
-        private delegate void CycleObjsDelegate(Tag partTag, int type, ref Tag objTag);
+        // CycleAll(partTag, currentTag) 通过返回值推进迭代，返回 Tag.Null 结束。
+        // 相比 CycleObjsInPart(partTag, type, ref tag)，它不需要 UF_all_types
+        // 常量（NX12 的 UFConstants 未收录该字段），故用它统计全部对象。
+        private delegate Tag CycleObjsDelegate(Tag partTag, Tag currentTag);
 
         private static readonly PropertyInfo FeaturesProperty =
             typeof(Part).GetProperty("Features");
@@ -31,7 +34,6 @@ namespace NX.LiveDebug.Agent
         private static bool _featuresToArrayChecked;
 
         private static bool _cycleInitialized;
-        private static int _ufAllTypes;
         private static CycleObjsDelegate _cycleObjsDelegate;
 
         public static ModelSnapshot Capture()
@@ -73,8 +75,9 @@ namespace NX.LiveDebug.Agent
                     // Feature 集合：并非所有 NX 版本 XML 都收录，反射安全读取。
                     snapshot.FeatureCount = ReadFeatureCountSafe(workPart);
 
-                    // 对象总数：UF_obj CycleObjsInPart(partTag, UF_all_types, ref tag)
-                    // 迭代计数。委托缓存加速，常量/成员缺失时安全返回 0。
+                    // 对象总数：UF_obj CycleAll(partTag, currentTag) 迭代计数，
+                    // 通过返回值推进，无需 UF_all_types 常量；委托缓存加速，
+                    // 成员缺失时安全返回 0。
                     snapshot.ObjectCount = ReadObjectCountSafe(workPart);
                 }
             }
@@ -206,22 +209,11 @@ namespace NX.LiveDebug.Agent
                 if (ufObj == null)
                     return;
 
-                FieldInfo field = typeof(UFConstants).GetField(
-                    "UF_all_types",
-                    BindingFlags.Public | BindingFlags.Static);
-                if (field == null)
-                    return;
-
-                _ufAllTypes = Convert.ToInt32(field.GetValue(null));
-
+                // CycleAll(partTag, currentTag) -> Tag，通过返回值推进，
+                // 不需要 UF_all_types 常量（NX12 的 UFConstants 未收录该字段）。
                 MethodInfo cycle = ufObj.GetType().GetMethod(
-                    "CycleObjsInPart",
-                    new[]
-                    {
-                        typeof(Tag),
-                        typeof(int),
-                        typeof(Tag).MakeByRefType()
-                    });
+                    "CycleAll",
+                    new[] { typeof(Tag), typeof(Tag) });
                 if (cycle == null)
                     return;
 
@@ -230,13 +222,14 @@ namespace NX.LiveDebug.Agent
             }
             catch (Exception ex)
             {
-                AgentLog.Info("CycleObjsInPart init unavailable: " + ex.Message);
+                AgentLog.Info("CycleAll init unavailable: " + ex.Message);
                 _cycleObjsDelegate = null;
             }
         }
 
         /// <summary>
-        /// 通过缓存的 CycleObjsInPart 委托迭代统计部件中全部 NXObject 数量。
+        /// 通过缓存的 CycleAll 委托迭代统计部件中全部 NXObject 数量。
+        /// CycleAll(partTag, currentTag) 返回下一个对象 Tag，返回 Tag.Null 结束。
         /// 任一环节缺失或异常时安全返回 0，不影响主流程。
         /// </summary>
         private static int ReadObjectCountSafe(Part part)
@@ -258,9 +251,10 @@ namespace NX.LiveDebug.Agent
                 const int MaxObjects = 1000000;
                 while (count < MaxObjects)
                 {
-                    _cycleObjsDelegate(partTag, _ufAllTypes, ref current);
-                    if (current == Tag.Null)
+                    Tag next = _cycleObjsDelegate(partTag, current);
+                    if (next == Tag.Null)
                         break;
+                    current = next;
                     count++;
                 }
 

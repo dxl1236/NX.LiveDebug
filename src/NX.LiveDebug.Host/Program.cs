@@ -53,11 +53,15 @@ namespace NX.LiveDebug.Host
                     case "exception":
                     case "shutdown":
                     case "undo":
+                    case "cancel":
+                    case "runtime":
                         return CmdAgentCommand(command, args);
                     case "ping":
                         return CmdPing(args);
                     case "exec":
                         return CmdExec(args);
+                    case "run-source":
+                        return CmdRunSource(args);
                     case "verify":
                         return CmdVerify(args);
                     case "build":
@@ -150,6 +154,7 @@ namespace NX.LiveDebug.Host
                 case "exception": mapped = "get_exception";  break;
                 case "shutdown":  mapped = "shutdown_agent"; break;
                 case "undo":      mapped = "undo_last";      break;
+                case "runtime":   mapped = "get_runtime_status"; break;
                 default:          mapped = command;          break;
             }
 
@@ -365,6 +370,61 @@ namespace NX.LiveDebug.Host
             return response.Success ? 0 : 2;
         }
 
+        /// <summary>
+        /// run-source = 在 NX 进程内即时编译 C# 源码并执行。
+        /// run-source &lt;pid&gt; &lt;源码或.cs文件路径&gt; [typeName] [methodName] [contextJson]
+        /// 第二个参数若指向存在的文件则读文件为源码，否则视作内联源码字符串。
+        /// </summary>
+        private static int CmdRunSource(string[] args)
+        {
+            if (args.Length < 3)
+            {
+                Console.WriteLine(
+                    "用法: run-source <pid> <源码或.cs文件路径> [typeName] [methodName] [contextJson]");
+                return 1;
+            }
+
+            int pid = ParsePidFrom(args[1]);
+            if (pid <= 0)
+                return 1;
+
+            string sourceArg = args[2];
+            string sourceCode = sourceArg;
+            if (File.Exists(sourceArg))
+            {
+                try
+                {
+                    sourceCode = File.ReadAllText(sourceArg);
+                }
+                catch (Exception ex)
+                {
+                    Console.WriteLine("读取源码文件失败: " + ex.Message);
+                    return 3;
+                }
+            }
+
+            NxRequest request = new NxRequest
+            {
+                RequestId = Guid.NewGuid().ToString("N"),
+                Command = "run_source",
+                Payload = new NxRequestPayload
+                {
+                    SourceCode = sourceCode,
+                    TypeName = args.Length > 3 ? args[3] : null,
+                    MethodName = args.Length > 4 ? args[4] : "Run",
+                    Context = args.Length > 5 ? args[5] : "{}"
+                }
+            };
+
+            PipeClient client = new PipeClient(
+                "NX.LiveDebug." + pid,
+                10000,
+                PipeClient.ResolveExecTimeoutMs());
+            NxResponse response = client.Send(request);
+            Console.WriteLine(JsonSerializer.Serialize(response, JsonOptions));
+            return response.Success ? 0 : 2;
+        }
+
         private static int CmdPing(string[] args)
         {
             int pid = ParsePid(args);
@@ -445,9 +505,13 @@ namespace NX.LiveDebug.Host
             Console.WriteLine("  logs <pid>                      获取 Agent 日志");
             Console.WriteLine("  exception <pid>                 获取最近异常");
             Console.WriteLine("  undo <pid>                      撤销到最近可见标记(测试后恢复模型)");
+            Console.WriteLine("  cancel <pid>                    请求协作式取消(长任务插件需轮询标志)");
+            Console.WriteLine("  runtime <pid>                   运行时诊断(活跃连接/取消标志)");
             Console.WriteLine("  build <项目或目录> [Debug|Release]  编译插件项目");
             Console.WriteLine("  deploy <源目录> [Builds根目录]  版本化部署 DLL/PDB");
             Console.WriteLine("  exec <pid> <dll> [type] [method] [json]  加载并运行插件(第二阶段)");
+            Console.WriteLine("  run-source <pid> <源码或.cs文件> [type] [method] [json]");
+            Console.WriteLine("                                  在 NX 内即时编译 C# 源码并执行(无需部署 DLL)");
             Console.WriteLine("  verify <pid> <dll> [type] [method] [json] <assertionsJson>");
             Console.WriteLine("                                  运行插件并对前后快照应用断言(第三阶段)");
             Console.WriteLine("                                  断言示例: [{\"field\":\"featureCount\",\"op\":\"delta\",\"expected\":1}]");

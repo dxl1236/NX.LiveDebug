@@ -22,6 +22,15 @@
 - 确认 `NX.LiveDebug.Contracts.dll` 与插件在同一可探测目录。
 - .NET Framework 默认 AppDomain 无法卸载已加载程序集——使用版本化目录（`Build_001`、`Build_002`...），不要覆盖已加载 DLL。
 
-## VS 断点调试（待实现）
-- 当前需手动在 Visual Studio 中附加 `ugraf.exe` 进程。
-- 确保 DLL 与 PDB 来自同一次构建。`nx_attach_debugger` 自动附加为后续阶段目标。
+## 插件执行异常 / 不知错在哪一步
+
+优先使用结构化轨迹，不要先想到断点：
+
+1. 看 `nx_run_plugin` / `nx_verify_plugin` 响应中的 `data.trace`——最后几条 `stage` 即为出错位置；
+2. 若插件抛异常，`response.error` 给出真实异常类型与堆栈，`data.trace` 仍会带回异常前的埋点；
+3. 调用 `nx_get_logs <pid>` 取回同 `rid` 的日志，看 `SNAP` 前后快照与 `CMD` 耗时；
+4. 信息不足时在插件里补 `AgentTrace.Emit`，重新编译部署再跑一次。详见 [LOGGING-AND-TRACE.md](LOGGING-AND-TRACE.md)。
+
+## 需要单步执行 / 运行时改值（逃生通道）
+
+VS 断点调试已降级：脚本在 `tools/legacy/Attach-VS.ps1` 与 `tools/legacy/Set-VSBreakpoint.ps1`。确保 DLL 与 PDB 来自同一次构建，附加到 `ugraf.exe`（代码类型选托管）。注意断点会暂停 NX UI 主线程，Host 命令会挂起直到放行。日常排查请勿依赖此方式。

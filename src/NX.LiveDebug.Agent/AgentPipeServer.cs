@@ -16,6 +16,17 @@ namespace NX.LiveDebug.Agent
         private static Thread _thread;
         private static volatile bool _running;
 
+        private const int MaxServerInstances = 4;
+        private static int _activeClients;
+
+        /// <summary>
+        /// 当前正在处理请求的客户端连接数（含 cancel 等控制命令）。
+        /// </summary>
+        public static int ActiveClients
+        {
+            get { return Volatile.Read(ref _activeClients); }
+        }
+
         public static string PipeName
         {
             get
@@ -55,49 +66,79 @@ namespace NX.LiveDebug.Agent
         {
             while (_running)
             {
+                NamedPipeServerStream pipe = null;
                 try
                 {
-                    using (NamedPipeServerStream pipe =
-                        new NamedPipeServerStream(
-                            PipeName,
-                            PipeDirection.InOut,
-                            1,
-                            PipeTransmissionMode.Byte,
-                            PipeOptions.None))
+                    pipe = new NamedPipeServerStream(
+                        PipeName,
+                        PipeDirection.InOut,
+                        MaxServerInstances,
+                        PipeTransmissionMode.Byte,
+                        PipeOptions.Asynchronous);
+
+                    pipe.WaitForConnection();
+
+                    if (!_running)
                     {
-                        pipe.WaitForConnection();
-
-                        if (!_running)
-                            break;
-
-                        using (StreamReader reader =
-                            new StreamReader(
-                                pipe, Encoding.UTF8, false, 1024, true))
-                        using (StreamWriter writer =
-                            new StreamWriter(
-                                pipe, new UTF8Encoding(false), 1024, true))
-                        {
-                            writer.AutoFlush = true;
-
-                            string line = reader.ReadLine();
-                            if (line == null)
-                                continue;
-
-                            string responseLine = ProcessLine(line);
-
-                            writer.WriteLine(responseLine);
-                            writer.Flush();
-                        }
+                        pipe.Dispose();
+                        break;
                     }
+
+                    // 每个连接在独立线程处理，使 cancel 能与运行中的 exec 并发。
+                    // pipe 所有权移交给客户端线程（由 HandleClient 负责释放）。
+                    Interlocked.Increment(ref _activeClients);
+                    ThreadStart clientStart = delegate { HandleClient(pipe); };
+                    Thread clientThread = new Thread(clientStart);
+                    clientThread.IsBackground = true;
+                    clientThread.Name = "NX.LiveDebug.Client";
+                    clientThread.Start();
+                    pipe = null; // 所有权已移交，避免本轮 finally 释放。
                 }
                 catch (Exception ex)
                 {
+                    if (pipe != null)
+                        pipe.Dispose();
                     AgentLog.Error("Pipe server loop error: " + ex);
                     Thread.Sleep(500);
                 }
             }
 
             AgentLog.Info("Pipe server loop exited.");
+        }
+
+        /// <summary>
+        /// 在独立客户端线程处理单个连接。拥有 pipe 所有权，结束时释放。
+        /// </summary>
+        private static void HandleClient(NamedPipeServerStream pipe)
+        {
+            try
+            {
+                using (pipe)
+                using (StreamReader reader =
+                    new StreamReader(pipe, Encoding.UTF8, false, 1024, true))
+                using (StreamWriter writer =
+                    new StreamWriter(pipe, new UTF8Encoding(false), 1024, true))
+                {
+                    writer.AutoFlush = true;
+
+                    string line = reader.ReadLine();
+                    if (line == null)
+                        return;
+
+                    string responseLine = ProcessLine(line);
+
+                    writer.WriteLine(responseLine);
+                    writer.Flush();
+                }
+            }
+            catch (Exception ex)
+            {
+                AgentLog.Error("Client connection error: " + ex);
+            }
+            finally
+            {
+                Interlocked.Decrement(ref _activeClients);
+            }
         }
 
         private static string ProcessLine(string line)

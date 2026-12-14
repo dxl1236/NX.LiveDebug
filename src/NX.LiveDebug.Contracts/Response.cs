@@ -73,6 +73,13 @@ namespace NX.LiveDebug.Contracts
         [DataMember(Name = "result")]
         public PluginExecResult Result { get; set; }
 
+        /// <summary>
+        /// 本次命令执行期间采集到的轨迹。成功与失败路径均会填充，
+        /// 使宿主侧无需 VS 调试器也能还原插件内部执行位置与变量值。
+        /// </summary>
+        [DataMember(Name = "trace")]
+        public TraceEvent[] Trace { get; set; }
+
         [DataMember(Name = "message")]
         public string Message { get; set; }
     }
