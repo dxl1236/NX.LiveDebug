@@ -1,5 +1,6 @@
 using System;
 using System.Text;
+using NX.LiveDebug.Contracts;
 using NXOpen;
 using NXOpen.Features;
 
@@ -21,6 +22,12 @@ namespace NX.LiveDebug.SamplePlugin
             string mode = ReadString(jsonContext, "mode", "probe");
             string confirm = ReadString(jsonContext, "confirm", "false");
 
+            // 埋点示范：记录入口参数，替代断点处"查看入参"的操作。
+            AgentTrace.Emit("entry", "Run entered",
+                "mode", mode,
+                "confirm", confirm,
+                "capturing", AgentTrace.IsCapturing.ToString());
+
             try
             {
                 if (string.Equals(mode, "create_block", StringComparison.OrdinalIgnoreCase)
@@ -33,7 +40,16 @@ namespace NX.LiveDebug.SamplePlugin
                 // 用于验证 returnValue.errorType/message 与 Agent 侧的正常返回。
                 if (string.Equals(mode, "throw_test", StringComparison.OrdinalIgnoreCase))
                 {
+                    AgentTrace.Emit("error", "about to throw expected exception",
+                        "type", "System.InvalidOperationException");
                     throw new InvalidOperationException("throw_test: 插件内部预期异常");
+                }
+
+                // 协作式取消验证：有限循环中轮询取消标志，被取消时安全退出。
+                // 用于在不阻塞 NX 的前提下验证 cancel 命令能并发送达长任务。
+                if (string.Equals(mode, "cancel_probe", StringComparison.OrdinalIgnoreCase))
+                {
+                    return CancelProbe(jsonContext);
                 }
 
                 return ProbeOnly();
@@ -73,12 +89,61 @@ namespace NX.LiveDebug.SamplePlugin
         }
 
         /// <summary>
+        /// 协作式取消验证：在有限循环中轮询取消标志，被取消时安全退出。
+        /// 不调用任何 NXOpen API，仅演示取消链路（可在任意会话安全运行）。
+        /// </summary>
+        private static string CancelProbe(string jsonContext)
+        {
+            int iterations;
+            int sleepMs;
+            if (!int.TryParse(ReadString(jsonContext, "iterations", "20"), out iterations))
+                iterations = 20;
+            if (!int.TryParse(ReadString(jsonContext, "sleepMs", "150"), out sleepMs))
+                sleepMs = 150;
+            if (iterations < 1) iterations = 1;
+            if (iterations > 1000) iterations = 1000;
+            if (sleepMs < 0) sleepMs = 0;
+            if (sleepMs > 5000) sleepMs = 5000;
+
+            AgentTrace.Emit("cancel", "cancel_probe started",
+                "iterations", iterations.ToString(),
+                "sleepMs", sleepMs.ToString());
+
+            int completed = 0;
+            bool cancelled = false;
+            for (int i = 1; i <= iterations; i++)
+            {
+                if (AgentCancellation.IsRequested)
+                {
+                    cancelled = true;
+                    break;
+                }
+                if (sleepMs > 0)
+                    System.Threading.Thread.Sleep(sleepMs);
+                completed = i;
+                if (i % 5 == 0 || i == 1)
+                    AgentTrace.Emit("cancel", "iteration", "i", i.ToString());
+            }
+
+            AgentTrace.Emit("cancel", "cancel_probe finished",
+                "completed", completed.ToString(),
+                "cancelled", cancelled.ToString());
+
+            return "{\"success\":true,\"mode\":\"cancel_probe\"," +
+                   "\"completed\":" + completed + "," +
+                   "\"cancelled\":" + (cancelled ? "true" : "false") + "}";
+        }
+
+        /// <summary>
         /// 只读自检：读取 NX 会话与当前工作部件状态。
         /// </summary>
         private static string ProbeOnly()
         {
             Session session = Session.GetSession();
             Part workPart = session.Parts.Work;
+
+            AgentTrace.Emit("probe", "session acquired",
+                "hasWorkPart", (workPart != null).ToString());
 
             StringBuilder json = new StringBuilder();
             json.Append("{");
@@ -93,6 +158,9 @@ namespace NX.LiveDebug.SamplePlugin
             json.Append("\"nxAssemblyVersion\":").Append(JsonString(
                 typeof(Session).Assembly.GetName().Version.ToString()));
             json.Append("}");
+
+            AgentTrace.Emit("probe", "probe result built",
+                "bodyCount", (workPart == null ? 0 : workPart.Bodies.ToArray().Length).ToString());
 
             return json.ToString();
         }
@@ -112,6 +180,12 @@ namespace NX.LiveDebug.SamplePlugin
             if (workPart == null)
                 return "{\"success\":false,\"message\":\"没有工作部件。\"}";
 
+            int bodyCountBefore = workPart.Bodies.ToArray().Length;
+            int featureCountBefore = CountFeatures(workPart);
+            AgentTrace.Emit("block", "before create",
+                "bodyCount", bodyCountBefore.ToString(),
+                "featureCount", featureCountBefore.ToString());
+
             // 建块前设可见撤销标记，测试完成后可用 Host 的 undo 命令
             // （Session.UndoToLastVisibleMark）恢复用户模型，不留下几何改动。
             session.SetUndoMark(Session.MarkVisibility.Visible, "NXLiveDebug_TestMark");
@@ -123,10 +197,17 @@ namespace NX.LiveDebug.SamplePlugin
             {
                 builder.SetOriginAndLengths(
                     new Point3d(0.0, 0.0, 0.0), "10.0", "20.0", "30.0");
+                AgentTrace.Emit("block", "builder configured",
+                    "origin", "0,0,0",
+                    "lengths", "10,20,30");
 
                 NXObject committed = builder.Commit();
 
                 Feature feature = committed as Feature;
+
+                AgentTrace.Emit("block", "builder committed",
+                    "featureName", feature == null ? "<null>" : feature.Name,
+                    "bodyCountAfter", workPart.Bodies.ToArray().Length.ToString());
 
                 StringBuilder json = new StringBuilder();
                 json.Append("{");

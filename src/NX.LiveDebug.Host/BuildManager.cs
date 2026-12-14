@@ -1,8 +1,10 @@
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
+using System.Xml.Linq;
 
 namespace NX.LiveDebug.Host
 {
@@ -16,6 +18,9 @@ namespace NX.LiveDebug.Host
             public bool Success { get; set; }
             public int ExitCode { get; set; }
             public string Output { get; set; }
+            public string AssemblyName { get; set; }
+            public string OutputDirectory { get; set; }
+            public string AssemblyPath { get; set; }
         }
 
         public static BuildResult Build(
@@ -44,6 +49,12 @@ namespace NX.LiveDebug.Host
 
             Encoding utf8 = new UTF8Encoding(false);
             string buildIdentity = Guid.NewGuid().ToString("N");
+            // 不能传 -p:AssemblyName（MSBuild 全局属性会传播到 ProjectReference，
+            // 使 Contracts 同名并触发 NuGet restore 的 Ambiguous project name）。
+            // 改由项目 csproj 用条件属性消费 LiveDebugBuildIdentity，只改插件自身程序集名。
+            string assemblyName = uniqueAssemblyIdentity
+                ? Path.GetFileNameWithoutExtension(projectPath) + "." + buildIdentity
+                : null;
             string arguments = "build \"" + projectPath + "\" -c " + configuration + " -v m";
             if (uniqueAssemblyIdentity)
                 arguments += " -p:LiveDebugBuildIdentity=" + buildIdentity;
@@ -82,15 +93,34 @@ namespace NX.LiveDebug.Host
                     ? stdout
                     : stdout + Environment.NewLine + stderr;
 
+                string tfm = ReadTargetFramework(projectPath);
+                string outputDirectory = Path.Combine(Path.GetDirectoryName(projectPath), "bin", configuration, tfm);
+                string actualAssemblyName = assemblyName ?? Path.GetFileNameWithoutExtension(projectPath);
+                string assemblyPath = Path.Combine(outputDirectory, actualAssemblyName + ".dll");
                 return new BuildResult
                 {
                     Success = process.ExitCode == 0,
                     ExitCode = process.ExitCode,
-                    Output = uniqueAssemblyIdentity
-                        ? "Assembly identity suffix: " + buildIdentity + Environment.NewLine + combined
-                        : combined
+                    Output = combined,
+                    AssemblyName = actualAssemblyName,
+                    OutputDirectory = outputDirectory,
+                    AssemblyPath = process.ExitCode == 0 && File.Exists(assemblyPath) ? assemblyPath : null
                 };
             }
+        }
+
+        private static string ReadTargetFramework(string projectPath)
+        {
+            try
+            {
+                XDocument doc = XDocument.Load(projectPath);
+                XElement tfm = doc.Descendants().FirstOrDefault(e => e.Name.LocalName == "TargetFramework");
+                if (tfm != null && !string.IsNullOrWhiteSpace(tfm.Value)) return tfm.Value.Trim();
+                XElement tfms = doc.Descendants().FirstOrDefault(e => e.Name.LocalName == "TargetFrameworks");
+                if (tfms != null && !string.IsNullOrWhiteSpace(tfms.Value)) return tfms.Value.Split(';')[0].Trim();
+            }
+            catch { }
+            return "net462";
         }
     }
 }

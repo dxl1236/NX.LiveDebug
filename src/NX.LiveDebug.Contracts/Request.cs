@@ -38,5 +38,13 @@ namespace NX.LiveDebug.Contracts
 
         [DataMember(Name = "context")]
         public string Context { get; set; }
+
+        /// <summary>
+        /// run_source 命令使用：要在 NX 进程内即时编译并执行的 C# 源码字符串。
+        /// 源码需提供 public static string Run(string jsonContext)（或由 typeName/methodName 指定）。
+        /// 与 assemblyPath 二选一：run_source 走源码编译，load_and_run 走已编译 DLL。
+        /// </summary>
+        [DataMember(Name = "sourceCode")]
+        public string SourceCode { get; set; }
     }
 }

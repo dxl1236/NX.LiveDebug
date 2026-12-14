@@ -6,7 +6,11 @@
     <Nullable>disable</Nullable>
     <ImplicitUsings>disable</ImplicitUsings>
 
-    <AssemblyName>NX.LiveDebug.Agent</AssemblyName>
+    <!-- 默认程序集名；传入 LiveDebugBuildIdentity 时生成唯一名，
+         用于同一 NX 会话内加载修复后的新版本（同身份程序集会被复用，
+         AgentEntry._started / AgentPipeServer._running 静态守卫不会重启 pipe server）。 -->
+    <AssemblyName Condition="'$(LiveDebugBuildIdentity)' == ''">NX.LiveDebug.Agent</AssemblyName>
+    <AssemblyName Condition="'$(LiveDebugBuildIdentity)' != ''">NX.LiveDebug.Agent.$(LiveDebugBuildIdentity)</AssemblyName>
     <RootNamespace>NX.LiveDebug.Agent</RootNamespace>
   </PropertyGroup>
 

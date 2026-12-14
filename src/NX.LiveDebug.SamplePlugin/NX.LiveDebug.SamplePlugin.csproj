@@ -6,7 +6,12 @@
     <Nullable>disable</Nullable>
     <ImplicitUsings>disable</ImplicitUsings>
 
-    <AssemblyName>NX.LiveDebug.SamplePlugin</AssemblyName>
+    <!-- 默认程序集名；Host 传入 LiveDebugBuildIdentity 时生成唯一名，
+         避免同一 NX 会话重复加载同名程序集（见 PluginLoader 身份校验）。
+         注意：不能改用 -p:AssemblyName 全局属性——它会传播到 ProjectReference
+         的 Contracts，导致 NuGet restore 报 Ambiguous project name。 -->
+    <AssemblyName Condition="'$(LiveDebugBuildIdentity)' == ''">NX.LiveDebug.SamplePlugin</AssemblyName>
+    <AssemblyName Condition="'$(LiveDebugBuildIdentity)' != ''">NX.LiveDebug.SamplePlugin.$(LiveDebugBuildIdentity)</AssemblyName>
     <RootNamespace>NX.LiveDebug.SamplePlugin</RootNamespace>
   </PropertyGroup>
 

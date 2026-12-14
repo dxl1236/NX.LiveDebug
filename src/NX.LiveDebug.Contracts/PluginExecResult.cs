@@ -32,5 +32,12 @@ namespace NX.LiveDebug.Contracts
 
         [DataMember(Name = "executedOnMainThread")]
         public bool ExecutedOnMainThread { get; set; }
+
+        /// <summary>
+        /// 插件执行期间通过 AgentTrace.Emit 记录的轨迹。
+        /// 用于在不附加 VS 调试器的情况下还原中间执行位置与变量值。
+        /// </summary>
+        [DataMember(Name = "trace")]
+        public TraceEvent[] Trace { get; set; }
     }
 }
