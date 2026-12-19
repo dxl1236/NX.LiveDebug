@@ -84,6 +84,7 @@ NX.LiveDebug
 │   ├── LOGGING-AND-TRACE.md        # 结构化日志与执行轨迹
 │   ├── DEBUGGING-AND-INSTANCES.md  # 调试与多实例隔离
 │   ├── LIVE-VERIFICATION.md        # NX 12.0.2 真机验证报告
+│   ├── ITERATE-VERIFICATION.md     # nx_iterate_plugin 真机验证报告
 │   ├── PHASE1-ACCEPTANCE.md        # 第一阶段验收记录
 │   └── TROUBLESHOOTING.md          # 常见故障排查
 ├── scripts/
@@ -372,5 +373,9 @@ dotnet run --project src/NX.LiveDebug.Host -- logs <pid>     # 取回日志尾�
 * [调试与多实例隔离（VS 调试为逃生通道）](docs/DEBUGGING-AND-INSTANCES.md)
 
 * [NX 12.0.2 真机验证报告](docs/LIVE-VERIFICATION.md)
+
+* [`nx_iterate_plugin` 真机验证报告](docs/ITERATE-VERIFICATION.md)
+
+* [第一阶段验收记录](docs/PHASE1-ACCEPTANCE.md)
 
 * [常见故障排查](docs/TROUBLESHOOTING.md)
