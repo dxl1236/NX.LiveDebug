@@ -46,6 +46,6 @@ Agent 执行步骤：
 
 ## 两种入口共存
 - 自动化测试：`public static string Run(string jsonContext)`，供 Agent 反射调用。
-- NX 标准插件：`public static void Main(string[] args)`，供 NX 原生机制调用。
+- NX 标准插件：`public static void Main(string[] args)`，供 NX 原生机制调用。打孔插件的 `Main` 只做只读探查，并通过 `Session.ListingWindow` 在 NX 信息窗口显示结果（见 `HOLE-PLUGIN-VERIFICATION.md` 第 7 节）；模型修改必须由 `Run` + 显式 `confirm=true` 触发，不因加载 DLL 而发生。
 
 反射调用 `Main` 不等于完整模拟 NX Ctrl+U 的执行流程；依赖原生启动行为的插件需单独验证。

@@ -1,0 +1,35 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net462</TargetFramework>
+    <LangVersion>6.0</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+
+    <!-- 默认程序集名；Host 传入 LiveDebugBuildIdentity 时生成唯一名，
+         避免同一 NX 会话重复加载同名程序集。不可改用 -p:AssemblyName。 -->
+    <AssemblyName Condition="'$(LiveDebugBuildIdentity)' == ''">NX.LiveDebug.HolePlugin</AssemblyName>
+    <AssemblyName Condition="'$(LiveDebugBuildIdentity)' != ''">NX.LiveDebug.HolePlugin.$(LiveDebugBuildIdentity)</AssemblyName>
+    <RootNamespace>NX.LiveDebug.HolePlugin</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\NX.LiveDebug.Contracts\NX.LiveDebug.Contracts.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Reference Include="NXOpen">
+      <HintPath>E:\Program Files\Siemens\NX 12.0\NXBIN\managed\NXOpen.dll</HintPath>
+      <Private>False</Private>
+    </Reference>
+    <Reference Include="NXOpen.UF">
+      <HintPath>E:\Program Files\Siemens\NX 12.0\NXBIN\managed\NXOpen.UF.dll</HintPath>
+      <Private>False</Private>
+    </Reference>
+    <Reference Include="NXOpen.Utilities">
+      <HintPath>E:\Program Files\Siemens\NX 12.0\NXBIN\managed\NXOpen.Utilities.dll</HintPath>
+      <Private>False</Private>
+    </Reference>
+  </ItemGroup>
+
+</Project>

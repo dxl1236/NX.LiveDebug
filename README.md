@@ -84,6 +84,8 @@ NX.LiveDebug
 │   ├── LOGGING-AND-TRACE.md        # 结构化日志与执行轨迹
 │   ├── DEBUGGING-AND-INSTANCES.md  # 调试与多实例隔离
 │   ├── LIVE-VERIFICATION.md        # NX 12.0.2 真机验证报告
+│   ├── ITERATE-VERIFICATION.md     # nx_iterate_plugin 真机验证报告
+│   ├── HOLE-PLUGIN-VERIFICATION.md # 最大面中心打孔插件开发与真机验收
 │   ├── PHASE1-ACCEPTANCE.md        # 第一阶段验收记录
 │   └── TROUBLESHOOTING.md          # 常见故障排查
 ├── scripts/
@@ -98,7 +100,8 @@ NX.LiveDebug
 │   ├── NX.LiveDebug.Contracts/     # JSON 线协议 DTO（含 AgentTrace / AgentCancellation）
 │   ├── NX.LiveDebug.Agent/         # NX 进程内常驻 Agent（含 SourceCompiler）
 │   ├── NX.LiveDebug.Host/          # 外部 Host CLI 与 MCP STDIO Server
-│   └── NX.LiveDebug.SamplePlugin/  # 示例测试插件（含探针/建块/异常/取消演示）
+│   ├── NX.LiveDebug.SamplePlugin/  # 示例测试插件（含探针/建块/异常/取消演示）
+│   └── NX.LiveDebug.HolePlugin/    # 实战插件：实体最大面中心打孔（probe/punch + undo 保护）
 ├── Builds/                         # 运行时部署目录（仅 .gitkeep 入库，其余被 .gitignore 忽略）
 ├── .gitignore
 ├── LICENSE.txt
@@ -372,5 +375,11 @@ dotnet run --project src/NX.LiveDebug.Host -- logs <pid>     # 取回日志尾�
 * [调试与多实例隔离（VS 调试为逃生通道）](docs/DEBUGGING-AND-INSTANCES.md)
 
 * [NX 12.0.2 真机验证报告](docs/LIVE-VERIFICATION.md)
+
+* [`nx_iterate_plugin` 真机验证报告](docs/ITERATE-VERIFICATION.md)
+
+* [最大面中心打孔插件开发与真机验收](docs/HOLE-PLUGIN-VERIFICATION.md)
+
+* [第一阶段验收记录](docs/PHASE1-ACCEPTANCE.md)
 
 * [常见故障排查](docs/TROUBLESHOOTING.md)

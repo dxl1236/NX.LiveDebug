@@ -62,16 +62,27 @@ Host 以 `dotnet NX.LiveDebug.Host.dll --mcp` 启动 MCP STDIO Server：
 
 见 `config/codex.config.toml`，合并到 `~/.codex/config.toml` 后重启 MCP 服务。
 
-## 验证结果（2026-12-13 真机，历史记录；最新工具数 16 见 LIVE-VERIFICATION.md 第十一节）
+## 验证结果
+
+### 最新全量回归（2026-12-19，NX 12.0.2.9 真机，PID 6116）
 
 | 项 | 结论 | 证据 |
 |---|---|---|
 | initialize 帧 | ✅ | 回显 protocolVersion=2025-03-26，capabilities.tools，serverInfo |
-| tools/list | ✅ | 13 个工具全部列出，inputSchema 全部 JSON 合法 |
-| tools/call nx_get_model_state | ✅ | 真机返回 nxVersion=12.0.2.9、workPart=ASSA_dwg |
-| tools/call nx_probe | ✅ | "Agent online." |
-| tools/call nx_verify_plugin | ✅ | assertion.passed=true、executedOnMainThread=true |
+| tools/list | ✅ | **17 个工具**全部列出，inputSchema 全部 JSON 合法 |
+| tools/call nx_probe | ✅ | isError=false、success=true、"Agent online." |
+| tools/call nx_get_model_state | ✅ | 真机返回 nxVersion=12.0.2.9、workPart=ASSA、bodyCount=1、featureCount=16 |
+| tools/call nx_runtime_status | ✅ | 返回 activeClients 与 cancellationRequested 标志 |
+| tools/call nx_run_source | ✅ | 源码编译执行成功（returnValue 正确、`trace` 含埋点），无 CS0012 |
+| tools/call nx_verify_plugin | ✅ | assertion.passed=true |
+| tools/call nx_iterate_plugin | ✅ | 唯一名构建 → 部署 → 运行 → 断言全链路通过 |
 | 异常处理 | ✅ | schema 非法曾导致崩溃，已修：HandleLine 加 try/catch 返回 -32603，不终止 stdio 循环 |
+
+详见 [LIVE-VERIFICATION.md](LIVE-VERIFICATION.md) 第十一节与 [ITERATE-VERIFICATION.md](ITERATE-VERIFICATION.md)。
+
+### 历史记录（2026-12-13，工具数 13）
+
+该轮验证 13 个工具全部列出且 inputSchema 合法，`nx_get_model_state` 返回 workPart=ASSA_dwg、`nx_verify_plugin` 断言通过；工具数历经 13→15→16→17 演进，当前以 17 为准。
 
 ## 本阶段发现并修复的 Bug
 
