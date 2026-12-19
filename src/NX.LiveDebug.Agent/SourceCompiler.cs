@@ -215,6 +215,30 @@ namespace NX.LiveDebug.Agent
                 // 动态程序集无 Location 时忽略，源码可退化为不引用 Contracts。
             }
 
+            // 若运行的是 netstandard2.0 版 Contracts，System.Object 等基础类型
+            // 定义在 netstandard facade 中；CodeDom 用 .NET Framework csc 编译源码时
+            // 必须显式引用该 facade，否则报 CS0012（"System.Object 在未被引用的程序集中定义"）。
+            // 从已加载程序集兜底查找：netstandard2.0 Contracts 能被加载，则说明
+            // netstandard.dll 必在 NX 探测路径内且已加载。net462 版 Contracts 不依赖
+            // facade，此步为无害空操作。
+            try
+            {
+                foreach (Assembly asm in AppDomain.CurrentDomain.GetAssemblies())
+                {
+                    if (string.Equals(asm.GetName().Name, "netstandard",
+                            StringComparison.OrdinalIgnoreCase)
+                        && !string.IsNullOrEmpty(asm.Location))
+                    {
+                        AddDistinct(refs, asm.Location);
+                        break;
+                    }
+                }
+            }
+            catch (Exception)
+            {
+                // facade 查找失败不影响 net462 主路径。
+            }
+
             return refs;
         }
 

@@ -18,6 +18,31 @@
 ## JSON 解析错误
 - Agent 与 Host 使用不同序列化器（DataContractJson / System.Text.Json），字段命名依赖 camelCase 一致。若修改 Contracts，需重新运行协议互通测试。
 
+## `run_source` 报 CS0012（源码用 `AgentTrace` 时）
+
+症状：源码里 `using NX.LiveDebug.Contracts;` 并调用 `AgentTrace.Emit` 时，CodeDom 报
+`CS0012: 类型"System.Object"在未被引用的程序集中定义。必须添加对程序集"netstandard"的引用`。
+
+根因：部署目录里的 `NX.LiveDebug.Contracts.dll` 被误拷成 **netstandard2.0** 版本。
+`Contracts` 是多目标项目（`net462;netstandard2.0`），`SourceCompiler` 用当前加载的
+`AgentTrace` 所在程序集作为编译引用；若加载到 netstandard2.0 版，其基础类型落在
+netstandard facade 中，而编译引用集未包含该 facade，故报 CS0012。net462 版不存在此问题。
+
+避免重现（三道防线，任一命中即可拦截）：
+
+1. **部署写对版本（根本）**：Agent 目录的 `Contracts.dll` 必须取
+   `src/NX.LiveDebug.Contracts/bin/Debug/net462/`，**不要**取 `netstandard2.0/` 输出。
+   校验：`md5sum NX.LiveDebug.Contracts.dll` 应与 `net462/` 下文件一致（12-18 实测正确值为
+   `dc0e4143a0efd6a167b60486ff96896f`，netstandard2.0 版为 `0ffc8176...`）。版本化部署目录
+   被 `.gitignore` 覆盖不入库，重建部署时最容易凭 bin/Debug 默认输出拷错，需格外注意。
+2. **源码编译兜底（代码）**：`SourceCompiler.BuildReferences()` 已从已加载程序集自动补入
+   `netstandard.dll` facade 引用（v8 起），即使误拷 netstandard2.0 版 Contracts 也能编译通过。
+   这是防复发的最后一道保险，但不能替代第 1 条——部署正确版本仍是首选。
+3. **部署后冒烟验证（流程）**：每次部署新 Agent 目录后，跑一次带 `AgentTrace.Emit` 的
+   `run_source` 源码（如 `public static class T { public static string Run(string c){
+   NX.LiveDebug.Contracts.AgentTrace.Emit("smoke","ok"); return "ok"; } }`）。若编译成功且
+   `trace` 含 `smoke` 阶段，则确认版本正确；若报 CS0012，立即回查 Contracts 框架版本。
+
 ## 插件加载失败（第二阶段）
 - 确认 `NX.LiveDebug.Contracts.dll` 与插件在同一可探测目录。
 - .NET Framework 默认 AppDomain 无法卸载已加载程序集——使用版本化目录（`Build_001`、`Build_002`...），不要覆盖已加载 DLL。

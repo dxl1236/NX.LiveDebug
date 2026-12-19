@@ -52,10 +52,22 @@ namespace NX.LiveDebug.Agent
             if (payload == null)
                 throw new ArgumentException("payload 不能为空。");
 
-            SourceCompiler.CompiledSource compiled = SourceCompiler.Compile(
-                payload.SourceCode,
-                payload.TypeName,
-                payload.MethodName);
+            // 编译发生在快照/轨迹采集之前，编译失败需在异常路径清空残留轨迹。
+            SourceCompiler.CompiledSource compiled;
+            try
+            {
+                compiled = SourceCompiler.Compile(
+                    payload.SourceCode,
+                    payload.TypeName,
+                    payload.MethodName);
+            }
+            catch
+            {
+                // 清空上一次执行残留的轨迹：命令层异常路径会取回 LastTrace 填入响应，
+                // 若不清空，编译失败的响应会显示上一条请求的埋点。
+                _lastTrace = new TraceEvent[0];
+                throw;
+            }
 
             NxResponseData data = Execute(
                 compiled.AssemblyPath,
