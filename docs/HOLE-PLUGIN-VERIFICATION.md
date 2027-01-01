@@ -1,7 +1,7 @@
 # 最大面中心打孔插件 —— 开发与真机验收记录
 
-日期：2026-12-19
-环境：Siemens NX 12.0.2.9（PID 21084）、Agent v8、dotnet 9.0.304
+日期：2026-12-19（2027-01-01 修订：实体平面面筛选 + 面内点求解，见第 8 节）
+环境：Siemens NX 12.0.2.9（初版 PID 21084；修订实测 PID 12036）、Agent v8、dotnet 9.0.304
 用途：以一个真实建模任务端到端验证 NX.LiveDebug 的「探查 → 编译 → 部署 → 运行 → 断言 → 恢复」闭环。
 
 ## 1. 目标
@@ -15,8 +15,8 @@
 
 新增项目 `src/NX.LiveDebug.HolePlugin/`（加入 `NX.LiveDebug.sln`），入口 `NX.LiveDebug.HolePlugin.HoleEntry.Run(string)`，沿用统一入口约定。
 
-- **mode=probe**（默认）：只读。遍历 `Part.Bodies` → `Body.GetFaces()` → `Face.GetEdges()` → `Edge.GetVertices(out Point3d, out Point3d)`，用每条边两端点求面的包围盒，取三个投影面积（XY / YZ / XZ）中的最大者作为该面近似面积；面积最大的面即「最大面」，其包围盒中心作为打孔中心。对平面面（本例 43×60 的大平面）该近似精确。
-- **mode=punch + confirm=true**：在最大面中心打简单孔，直径 / 深度由 context 传入（默认 5.0 / 10.0）。打孔前 `session.SetUndoMark(Visible, "NXLiveDebug_MaxFaceHole")`，验证后可用 `nx_undo_last` 恢复。
+- **mode=probe**（默认）：只读。初版遍历 `Part.Bodies` → `Body.GetFaces()` → `Face.GetEdges()` → `Edge.GetVertices(out Point3d, out Point3d)`，用每条边两端点求面的包围盒，取三个投影面积（XY / YZ / XZ）中的最大者作为该面近似面积；面积最大的面即「最大面」，其包围盒中心作为打孔中心。**2027-01-01 修订**：仅遍历实体体（`Body.IsSolidBody`）的平面面（`SolidFaceType==Planar`），并用 UV 网格采样 + `UF_MODL_ask_uv_points_containment` 求裁剪区内点作为打孔点（包围盒中心可能落在缺口/内孔中），详见第 8 节。
+- **mode=punch + confirm=true**：在有效内点打简单孔，直径 / 深度由 context 传入（默认 5.0 / 10.0）。打孔前 `session.SetUndoMark(Visible, "NXLiveDebug_MaxFaceHole")`，验证后可用 `nx_undo_last` 恢复；提交失败时自动 `UndoToLastVisibleMark` 回滚半成品特征。
 - 附带 NX 原生入口 `Main` / `GetUnloadOption`，可被 `Ctrl+U` 直接加载。
 - 全程 `AgentTrace.Emit` 埋点：enter / max-face-selected / punched / error。
 
@@ -87,3 +87,27 @@
 | `undo 21084` → `part 21084` | 撤销成功；featureCount=16、bodyCount=1，模型恢复 |
 
 结论：直接加载现在有明确可见反馈；打孔链路在新身份 DLL 上再次真机通过并可完整恢复。
+
+## 8. 2027-01-01 自主迭代修订：实体平面面筛选 + 面内点求解
+
+**背景**：在 `E:\Part_Temp\_asm1.prt`（装配工作部件，11 bodies：10 solid + 1 sheet，15 features）上回归时，旧版选面逻辑选中的最大面是非平面面（`faceType=Offset`），`punch` 报 `NXException: 未选择平的面。`。
+
+**迭代过程**（同一 NX PID 12036 会话内完成，无重启、无手工重载）：
+
+| 轮次 | 变更 | 结果 |
+|---|---|---|
+| 1 | 只评估 `SolidFaceType==Planar` 的面（唯一名 `holefix01`） | `probe` 选中 `faceIndex=2 / Planar / approxArea=957138.269 / center=(-791.786,885.351,371.540)`；`punch` 仍失败：`NXException: 工具体完全在目标体外。` |
+| 2 | 用 `run_source` 实验：先排除片体，再在多个候选点试打并逐次 `UndoToLastVisibleMark` 回滚 | 确认失败原因不是片体/方向，而是该平面面带内孔：包围盒中心 `(-791.786, 371.540)` 落在裁剪区外；同面内点 `(-1032, 625/375/124)` 均打孔成功（featureCount 15→16、bodyCount 11→11）且可回滚 |
+| 3 | 实现 UV 网格采样（21×21）+ `UF_MODL_ask_uv_points_containment` 判定面内点（status==1），选靠近面内采样质心且 3×3 邻域均在面内的点，`AskFaceProps` 映射回 3D；提交失败时自动 `UndoToLastVisibleMark`；`probe` 增加 `bboxCenter / insideSamples / sampleCount` 字段（唯一名 `holeit01`） | `probe` 选中 `center=(-791.786,885.351,183.483)`（341/441 采样在面内）；`verify punch` 3/3 断言通过：`featureCount 15→16`、`bodyCount 11→11`、`solidBodyCount 10→10`，`punched=true`；`undo` 后恢复 15 features / 11 bodies / 10 solid |
+
+**验证命令形态**（CLI）：
+
+```text
+dotnet build src\NX.LiveDebug.HolePlugin\NX.LiveDebug.HolePlugin.csproj -c Debug -p:LiveDebugBuildIdentity=holeit01
+:: 将 bin 下 NX.LiveDebug.HolePlugin.holeit01.dll 复制到 Builds 临时目录（如 Builds/HolePlugin_Iter）后：
+NX.LiveDebug.Host.exe exec <pid> <dll> NX.LiveDebug.HolePlugin.HoleEntry Run '{"mode":"probe"}'
+NX.LiveDebug.Host.exe verify <pid> <dll> NX.LiveDebug.HolePlugin.HoleEntry Run '{"mode":"punch","confirm":"true"}' '[{"field":"featureCount","op":"delta","expected":1},{"field":"bodyCount","op":"delta","expected":0},{"field":"solidBodyCount","op":"delta","expected":0}]'
+NX.LiveDebug.Host.exe undo <pid>
+```
+
+**结论**：插件现仅在实体平面面中选面，并在面内找有效打孔点，可在 `_asm1.prt` 上真实打孔并通过断言、可完整撤销；「AI 自主迭代」闭环（同一 NX 会话内 改码 → 唯一名构建 → 临时部署 → 真机执行 → 断言/诊断 → undo）走通。已知限制：UV 网格为固定 21×21，极窄/极小面可能找不到带余量内点而报错；不做钻孔与面边界的精确最小距离计算、不做方向反转（简单孔默认沿放置面向实体内）。

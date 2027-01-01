@@ -211,7 +211,7 @@ MCP 服务启动本身不依赖 NX；但多数工具需要 NX 已加载 Agent，
 
 | 插件 | 能力 | 安全边界 | 验收文档 |
 | --- | --- | --- | --- |
-| `NX.LiveDebug.HolePlugin` | 按包围盒投影面积选取最大面并探查中心，在该中心创建简单孔（平面面下面积精确） | 默认 `probe`；打孔需 `mode=punch` 且 `confirm=true`；创建前设撤销标记 | [HOLE-PLUGIN-VERIFICATION.md](docs/HOLE-PLUGIN-VERIFICATION.md) |
+| `NX.LiveDebug.HolePlugin` | 仅在实体体的平面面中按包围盒投影面积选最大面；在面内 UV 网格采样求裁剪区内点（避开缺口/内孔），在该点创建简单孔 | 默认 `probe`；打孔需 `mode=punch` 且 `confirm=true`；创建前设撤销标记，失败自动回滚 | [HOLE-PLUGIN-VERIFICATION.md](docs/HOLE-PLUGIN-VERIFICATION.md) |
 | `NX.LiveDebug.FontCurvePlugin` | 在最大实体的平面面中选面积最大且含直线边者，在面内生成按边长适配尺寸的文字曲线（支持中英文） | 默认 `probe`；创建需 `mode=create` 且 `confirm=true`；失败回滚 | [FONT-CURVE-VERIFICATION.md](docs/FONT-CURVE-VERIFICATION.md) |
 
 两者的 NX 原生加载入口 `Main` 都会通过 `ListingWindow` 输出探查结果；通过 LiveDebug 执行时走 `Run(jsonContext)`：
@@ -342,7 +342,7 @@ AgentTrace.EmitValue("value", "volume", 6000.0);
 2. **模态对话框阻塞**：NX 弹出模态对话框时会阻塞 UI 主线程，需要主线程调度的命令会等待直到弹窗关闭或 Host 超时。`nx_cancel_plugin` 为**协作式取消**，长任务插件需轮询 `AgentCancellation.IsRequested` 后自行退出，否则只能靠超时兜底。
 3. **撤销标记边界**：`undo` 调用 `Session.UndoToLastVisibleMark()`，请在专用测试部件或隔离实例中做写模型测试，避免误撤正在编辑的模型操作。
 4. **部署与构建位置**：见前文「构建与加载位置注意」；`Builds/` 下产物被 `.gitignore` 忽略，不入库。
-5. **实战插件的几何假设**：打孔插件对所有面按包围盒投影面积选“最大面”（平面面上该近似等于真实面积）；文字插件仅考虑最大实体的平面面且要求含直线边。两者均不做面内障碍避让；中文字体依赖单文件 TTF（本机 NX 12 拒绝 `.ttc`，默认 `SimSun-ExtB`）。
+5. **实战插件的几何假设**：打孔插件只在实体体的平面面中按包围盒投影面积选最大面，并用 UV 网格采样找裁剪区内点（避开缺口/内孔，不做钻孔与边界最小距离的精确计算）；文字插件仅考虑最大实体的平面面且要求含直线边。两者均不做面内障碍避让；中文字体依赖单文件 TTF（本机 NX 12 拒绝 `.ttc`，默认 `SimSun-ExtB`）。
 
 ---
 

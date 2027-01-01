@@ -1,6 +1,7 @@
 using System;
 using NXOpen;
 using NXOpen.Features;
+using NXOpen.UF;
 using NX.LiveDebug.Contracts;
 
 namespace NX.LiveDebug.HolePlugin
@@ -13,15 +14,20 @@ namespace NX.LiveDebug.HolePlugin
     ///   - mode=punch 且 confirm=true：在最大面中心打孔（默认直径 5.0、深 10.0），
     ///     打孔前设可见撤销标记，验证后可用 nx_undo_last 恢复用户模型。
     ///
-    /// 选面算法：遍历工作部件所有实体面，取每条边的两个端点求包围盒，
-    /// 以三个投影面中的最大者作为该面的近似面积；面积最大的面即"最大面"，
-    /// 其包围盒中心作为打孔中心。平面面（如本例 43x60 的大平面）该近似精确。
+    /// 选面算法：只遍历实体体的平面面（SolidFaceType==Planar，非平面面如
+    /// Offset/Cylindrical 以及片体面不能作为简单孔放置面，直接跳过），
+    /// 按边端点包围盒的三向投影最大面积找出最大平面面；再在该面的 UV 参数
+    /// 范围采样并用 UF_MODL_ask_uv_points_containment 判定裁剪区内点，
+    /// 取靠近裁剪区质心且与边界/内孔保持一格余量的有效内点作为打孔点
+    /// （包围盒中心可能落在缺口/内孔中，不能直接用）。
     ///
-    /// NX 12.0 API 均在本机 NXOpen.xml 核实：
-    ///   Body.GetFaces() / Face.GetEdges() / Edge.GetVertices(out Point3d, out Point3d)
+    /// NX 12.0 API 均在本机 NXOpen.xml / NXOpen.UF.xml 核实：
+    ///   Body.GetFaces() / Body.IsSolidBody / Face.GetEdges() / Edge.GetVertices(out Point3d, out Point3d)
+    ///   UFSession.Modl.AskFaceUvMinmax / AskUvPointsContainment / AskFaceProps
     ///   FeatureCollection.CreateHoleFeatureBuilder(Feature)
     ///   HoleFeatureBuilder.SetSimpleHole(Point3d, bool, ISurface, string)
     ///   HoleFeatureBuilder.SetDepth(string) / SetDiameter(string) / Commit() / Destroy()
+    ///   Session.SetUndoMark / UndoToLastVisibleMark
     /// </summary>
     public static class HoleEntry
     {
@@ -48,15 +54,19 @@ namespace NX.LiveDebug.HolePlugin
                 double bestArea = -1;
                 double cx = 0, cy = 0, cz = 0;
                 string bestType = "";
-                int bestIndex = -1, faceCount = 0;
+                int bestIndex = -1, faceCount = 0, planarCount = 0;
                 Body[] bodies = part.Bodies.ToArray();
                 for (int bi = 0; bi < bodies.Length; bi++)
                 {
+                    // 简单孔只能落在实体体上；片体/收敛体面会导致 "工具体完全在目标体外"。
+                    if (!bodies[bi].IsSolidBody) continue;
                     Face[] faces = bodies[bi].GetFaces();
                     for (int fi = 0; fi < faces.Length; fi++)
                     {
                         faceCount++;
                         Face f = faces[fi];
+                        if (f.SolidFaceType != Face.FaceType.Planar) continue;
+                        planarCount++;
                         double xmin = double.MaxValue, ymin = double.MaxValue, zmin = double.MaxValue;
                         double xmax = double.MinValue, ymax = double.MinValue, zmax = double.MinValue;
                         Edge[] edges = f.GetEdges();
@@ -83,21 +93,37 @@ namespace NX.LiveDebug.HolePlugin
                     }
                 }
 
+                if (best == null)
+                    return Error("未找到任何平面面（共 " + faceCount + " 个面）");
+
+                // 包围盒中心可能不在裁剪面内（面有缺口/内孔），需在面内重选有效点。
+                UFSession uf = UFSession.GetUFSession();
+                int insideCount = 0, sampleCount = 0;
+                double ix = cx, iy = cy, iz = cz;
+                bool foundInterior = FindInteriorPoint(uf, best, cx, cy, cz,
+                    out ix, out iy, out iz, out insideCount, out sampleCount);
+                if (!foundInterior)
+                    return Error("无法在最大平面面内找到有效打孔点（共 " + faceCount + " 个面，平面 " + planarCount + " 个）");
+
                 AgentTrace.Emit("hole", "max-face-selected",
                     "faceIndex", bestIndex.ToString(), "type", bestType,
+                    "faceCount", faceCount.ToString(), "planarCount", planarCount.ToString(),
                     "approxArea", R(bestArea),
-                    "center", R(cx) + "," + R(cy) + "," + R(cz));
-
-                if (best == null)
-                    return Error("未找到任何面");
+                    "bboxCenter", R(cx) + "," + R(cy) + "," + R(cz),
+                    "center", R(ix) + "," + R(iy) + "," + R(iz),
+                    "insideSamples", insideCount.ToString() + "/" + sampleCount.ToString());
 
                 System.Text.StringBuilder json = new System.Text.StringBuilder();
                 json.Append("{\"success\":true,\"mode\":").Append(Q(mode));
                 json.Append(",\"faceIndex\":").Append(bestIndex);
                 json.Append(",\"faceType\":").Append(Q(bestType));
                 json.Append(",\"faceCount\":").Append(faceCount);
+                json.Append(",\"planarCount\":").Append(planarCount);
                 json.Append(",\"approxArea\":").Append(R(bestArea));
-                json.Append(",\"center\":[").Append(R(cx)).Append(",").Append(R(cy)).Append(",").Append(R(cz)).Append("]");
+                json.Append(",\"center\":[").Append(R(ix)).Append(",").Append(R(iy)).Append(",").Append(R(iz)).Append("]");
+                json.Append(",\"bboxCenter\":[").Append(R(cx)).Append(",").Append(R(cy)).Append(",").Append(R(cz)).Append("]");
+                json.Append(",\"insideSamples\":").Append(insideCount);
+                json.Append(",\"sampleCount\":").Append(sampleCount);
 
                 if (!string.Equals(mode, "punch", StringComparison.OrdinalIgnoreCase)
                     || !string.Equals(confirm, "true", StringComparison.OrdinalIgnoreCase))
@@ -111,15 +137,26 @@ namespace NX.LiveDebug.HolePlugin
                 HoleFeatureBuilder builder = part.Features.CreateHoleFeatureBuilder(null);
                 try
                 {
-                    builder.SetSimpleHole(new Point3d(cx, cy, cz), false, (ISurface)best, diameter);
+                    builder.SetSimpleHole(new Point3d(ix, iy, iz), false, (ISurface)best, diameter);
                     builder.SetDepth(depth);
                     builder.SetDiameter(diameter);
-                    NXObject committed = builder.Commit();
+                    NXObject committed;
+                    try
+                    {
+                        committed = builder.Commit();
+                    }
+                    catch
+                    {
+                        // 失败时 NX 可能已留下半成品特征/实体，按可见撤销标记回滚。
+                        try { session.UndoToLastVisibleMark(); } catch (Exception) { }
+                        throw;
+                    }
                     Feature feature = committed as Feature;
                     int after = part.Features.ToArray().Length;
 
                     AgentTrace.Emit("hole", "punched",
                         "featureName", feature == null ? "<null>" : feature.Name,
+                        "center", R(ix) + "," + R(iy) + "," + R(iz),
                         "featureCountBefore", before.ToString(),
                         "featureCountAfter", after.ToString(),
                         "diameter", diameter, "depth", depth);
@@ -191,6 +228,120 @@ namespace NX.LiveDebug.HolePlugin
         public static int GetUnloadOption(string arg)
         {
             return (int)Session.LibraryUnloadOption.Immediately;
+        }
+
+        /// <summary>
+        /// 在平面面的 UV 参数范围内网格采样，用 UF_MODL_ask_uv_points_containment
+        /// 判定采样点是否位于裁剪面内（status==1 为面内），挑选靠近面内采样质心
+        /// 且周围一圈采样都在面内的有效内点（避开边界与内孔），再由 AskFaceProps
+        /// 映射回 3D 坐标。失败时返回 false，由调用方报错。
+        /// </summary>
+        private static bool FindInteriorPoint(UFSession uf, Face face,
+            double bboxX, double bboxY, double bboxZ,
+            out double px, out double py, out double pz,
+            out int insideCount, out int sampleCount)
+        {
+            px = bboxX; py = bboxY; pz = bboxZ;
+            insideCount = 0; sampleCount = 0;
+            const int N = 21;
+            try
+            {
+                double[] uv = new double[4];
+                uf.Modl.AskFaceUvMinmax(face.Tag, uv);
+                double umin = Math.Min(uv[0], uv[1]);
+                double umax = Math.Max(uv[0], uv[1]);
+                double vmin = Math.Min(uv[2], uv[3]);
+                double vmax = Math.Max(uv[2], uv[3]);
+                if (umax <= umin || vmax <= vmin)
+                    return false;
+
+                bool[,] inside = new bool[N, N];
+                double sumU = 0, sumV = 0;
+                for (int i = 0; i < N; i++)
+                {
+                    for (int j = 0; j < N; j++)
+                    {
+                        // 取网格单元中心，避免正好落在边界上。
+                        double u = umin + (umax - umin) * (i + 0.5) / N;
+                        double v = vmin + (vmax - vmin) * (j + 0.5) / N;
+                        double uu = u, vv = v;
+                        int[] status = new int[1];
+                        uf.Modl.AskUvPointsContainment(1, ref uu, ref vv, face.Tag, status);
+                        sampleCount++;
+                        if (status[0] == 1)
+                        {
+                            inside[i, j] = true;
+                            insideCount++;
+                            sumU += u;
+                            sumV += v;
+                        }
+                    }
+                }
+                if (insideCount == 0)
+                    return false;
+
+                double mu = sumU / insideCount;
+                double mv = sumV / insideCount;
+                double bestU = 0, bestV = 0;
+                bool picked = false;
+                double bestDist = double.MaxValue;
+                // 第一轮：要求 3x3 邻域全在面内（与边界/内孔保持至少一格余量）。
+                for (int pass = 0; pass < 2 && !picked; pass++)
+                {
+                    for (int i = 0; i < N; i++)
+                    {
+                        for (int j = 0; j < N; j++)
+                        {
+                            if (!inside[i, j]) continue;
+                            if (pass == 0)
+                            {
+                                bool margin = true;
+                                for (int di = -1; di <= 1 && margin; di++)
+                                {
+                                    for (int dj = -1; dj <= 1; dj++)
+                                    {
+                                        int ni = i + di, nj = j + dj;
+                                        if (ni < 0 || nj < 0 || ni >= N || nj >= N || !inside[ni, nj])
+                                        {
+                                            margin = false;
+                                            break;
+                                        }
+                                    }
+                                }
+                                if (!margin) continue;
+                            }
+                            double u = umin + (umax - umin) * (i + 0.5) / N;
+                            double v = vmin + (vmax - vmin) * (j + 0.5) / N;
+                            double d = (u - mu) * (u - mu) + (v - mv) * (v - mv);
+                            if (d < bestDist)
+                            {
+                                bestDist = d;
+                                bestU = u;
+                                bestV = v;
+                                picked = true;
+                            }
+                        }
+                    }
+                }
+                if (!picked)
+                    return false;
+
+                double[] parm = new double[2];
+                parm[0] = bestU;
+                parm[1] = bestV;
+                double[] pt = new double[3];
+                double[] u1 = new double[3], v1 = new double[3], u2 = new double[3], v2 = new double[3];
+                double[] normal = new double[3], radii = new double[2];
+                uf.Modl.AskFaceProps(face.Tag, parm, pt, u1, v1, u2, v2, normal, radii);
+                px = pt[0]; py = pt[1]; pz = pt[2];
+                return true;
+            }
+            catch (Exception ex)
+            {
+                AgentTrace.Emit("hole", "interior-point-error",
+                    "type", ex.GetType().Name, "message", ex.Message);
+                return false;
+            }
         }
 
         private static void ErrorInfo(Exception ex)
