@@ -1,6 +1,8 @@
 # 实机验证报告（NX 12.0.2）
 
-> 本报告记录 2026-12-13 在真实 NX 12.0.2 进程中分两轮完成的五阶段全闭环实机执行结论。
+> 本报告按时间累积记录 2026-12-13 起的多轮真机验证；早期章节的"待验证/已知限制"可能已被后续章节与后续提交取代。
+> **当前状态与已验证能力索引见 [STATUS.md](STATUS.md)**；文档中的过时结论已就地标注。
+> 下面正文为 2026-12-13 首轮记录（保留原始口径，便于追溯）。
 > 所有"✅ 通过"项均有本机会话的实际命令输出为证；未执行项明确标注，不以方案设计冒充验证结果。
 > 第一轮（17:00，PID 30584）：第一、二阶段；第二轮（17:55，PID 25440，用户重启并重新加载新版 Agent 后）：第三、四、五阶段收尾与建模 delta=1 完整闭环。
 
@@ -154,20 +156,22 @@ dotnet $HOST verify 25440 Builds/Build_002/NX.LiveDebug.SamplePlugin.dll \
 
 1. **重复 Ctrl+U 加载会刷管道占用错误**：`AgentPipeServer` 的 `maxNumberOfServerInstances=1`。加载成功前多次按 Ctrl+U 会启动多个 Agent 实例争抢同名管道，失败实例每 500ms 写一次"所有的管道范例都在使用中"（第一轮 16:58:02–09 观察到 15+ 条）。成功实例启动后管道稳定、功能不受影响，只是历史错误堆栈占据 `get_logs` 前若干行。
    - 影响：日志可读性，非功能正确性。改 Agent 需再次重启 NX，收益低于代价，当前不改。
-2. **模型快照字段**：`bodyCount`/`featureCount`/`partName`/`partFullPath` 已真机验证；`solidBodyCount`/`sheetBodyCount` 于 2026-12-14 20:45 真机验证返回非 0（`solidBody=1`/`sheetBody=0`，见第九节），P3 补全生效。`objectCount` 仍返回 0（UF `CycleObjsInPart` 反射未取到，按安全设计返回 0），断言应优先使用前两类。
+2. **模型快照字段**：`bodyCount`/`featureCount`/`partName`/`partFullPath` 已真机验证；`solidBodyCount`/`sheetBodyCount` 于 2026-12-14 20:45 真机验证返回非 0（`solidBody=1`/`sheetBody=0`，见第九节），P3 补全生效。`objectCount` 已于 2026-12-14 修复（`CycleAll` 反射遍历，见第十节），后续真机多次返回非 0（如 `_asm1.prt` 为 1823）；断言可直接使用全部数值字段（`bodyCount`/`solidBodyCount`/`sheetBodyCount`/`featureCount`/`objectCount`）。
 3. **建模测试用的是可见撤销标记**：`create_block` 通过 `SetUndoMark(Visible,...)` + `undo_last`（`UndoToLastVisibleMark`）恢复。若测试期间用户在 NX 内插入了其他可见标记或手工操作，undo 可能连带撤销——因此建模测试应在专用测试会话执行，不在用户正在编辑的部件上做。
 
 ## 八、待实机验证项（含需人工配合项）
+
+> 以下为 2026-12-13 的原始待办清单，后续多轮验证已关闭多数项；**当前有效状态以 [STATUS.md](STATUS.md) 为准**。
 
 五阶段主体功能已全部真机通过，异常与失败链路已补齐。以下按价值排序，非交付阻断项：
 
 1. ~~**VS 断点真正命中**（P1）~~ → **已真机通过（18:54，见 5.1）**，但 2026-12-14 起**已降级为逃生通道**：调试主线改为结构化轨迹与日志，脚本移至 `tools/legacy/`。
 2. **独立 NX 实例完整闭环**（P2，需人工 GUI）：`launch` 独立实例 → Ctrl+U 加载 Agent → 在独立实例内跑建块+断言+undo → 验证多实例管道 `NX.LiveDebug.<pid>` 互不串。当前仅验证"`launch` 能启动进程"。
-3. **快照字段补全**（P3，可自主）：`solidBodyCount`/`sheetBodyCount`/`objectCount` 精确分类，为体积/拓扑等几何精度断言提供基础。
-4. 模态对话框期间的调度阻塞行为（需构造 NX 模态对话框场景）。
-5. 测试超时 / 取消机制（当前命令为同步等待，未实现任务状态机与取消）。
-6. NX Startup Custom Directory 自动加载 Agent 格式（需实机核实，当前仍用 Ctrl+U 首次加载）。
-7. `nx_attach_debugger` MCP 工具未纳入 13 工具集（VS 附加脚本现位于 `tools/legacy/Attach-VS.ps1`，仅作逃生通道）。
+3. ~~**快照字段补全**（P3，可自主）~~ → **已完成**：`solidBodyCount`/`sheetBodyCount` 见第九节，`objectCount` 见第十节，后续真机多次验证非 0。
+4. **模态对话框期间的调度阻塞行为** → 行为与 Host 超时兜底已记录于 [TROUBLESHOOTING.md](TROUBLESHOOTING.md)「模态对话框阻塞 / Host 超时」；尚未专门构造 NX 模态对话框做自动化复现（需人工 GUI）。
+5. ~~**测试超时 / 取消机制**~~ → **已实现并真机验证**：Host 侧超时 `NXLIVEDEBUG_EXEC_TIMEOUT_MS`（默认 300000 ms）；Agent 侧 `nx_cancel_plugin` 协作式取消（2026-12-19 全量回归通过），说明见 README「已知限制与注意事项」。
+6. **NX Startup 自动加载 Agent 格式** → 调研结论与部署方式见 [INSTALLATION.md](INSTALLATION.md)「自动加载 Agent（NX 启动时）」；真机验证状态见 [STATUS.md](STATUS.md)。
+7. `nx_attach_debugger` MCP 工具未纳入 17 工具集（VS 附加脚本现位于 `tools/legacy/Attach-VS.ps1`，仅作逃生通道）。
 
 ## 九、结构化日志与执行轨迹（2026-12-14 实现，真机已通过）
 
