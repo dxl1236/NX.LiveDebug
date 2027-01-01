@@ -6,9 +6,8 @@
 #   .\Launch-NX.ps1 -WaitAgent             # 启动后轮询 probe 直到 Agent 在线或超时
 #   .\Launch-NX.ps1 -HostDll <path>
 #
-# 注意：NX 12.0.2 的 Startup 自动加载 Agent 需实机核实 Custom Directory 配置。
-# 当前已验证的加载方式仍是：NX 启动后按 Ctrl+U 选择 Builds\Agent\NX.LiveDebug.Agent.dll。
-# 本脚本不臆造 Startup 环境变量格式。
+# 注意：Agent 已新增 Startup() 启动入口（机制与步骤见 docs/INSTALLATION.md「自动加载 Agent（NX 启动时）」），
+# 但尚未在本机独立实例完成自动加载实测；当前默认方式仍是 Ctrl+U 选择 Builds\Agent\NX.LiveDebug.Agent.dll。
 
 param(
     [string]$HostDll = "",

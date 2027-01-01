@@ -7,6 +7,8 @@
 让 **Codex / AI Coding Agent / 外部 Host** 在**真实 Siemens NX 进程内**自动编译、部署、加载、执行、断言验证与结构化日志追踪 NX Open 插件的开发调试平台。
 
 > **核心定位**：不是“NX 建模 MCP”，而是面向真实 NX 进程的**进程内插件开发、自动化回归测试与调试 Agent**。
+>
+> **当前状态索引**：已验证能力、遗留限制与文档时效以 [docs/STATUS.md](docs/STATUS.md) 为准。
 
 ## 核心特性
 
@@ -77,6 +79,7 @@ NX.LiveDebug
 ├── config/
 │   └── codex.config.toml           # Codex MCP Server 配置模板
 ├── docs/                           # 架构、安装、契约、MCP、日志与实机验证文档
+│   ├── STATUS.md                   # 当前项目状态与验证索引（先看这里）
 │   ├── ARCHITECTURE.md             # 架构设计
 │   ├── INSTALLATION.md             # 安装与首次部署
 │   ├── PLUGIN-CONTRACT.md          # 插件入口与协议契约
@@ -91,7 +94,8 @@ NX.LiveDebug
 │   └── TROUBLESHOOTING.md          # 常见故障排查
 ├── scripts/
 │   ├── Install-Agent.ps1           # 部署 Agent 到 Builds/Agent
-│   └── Launch-NX.ps1               # 启动独立 NX 实例并等待 Agent 上线
+│   ├── Launch-NX.ps1               # 启动独立 NX 实例并等待 Agent 上线
+│   └── Smoke-Test.ps1              # 一键真机自检（只读；-WriteTest 做创建+断言+undo）
 ├── tools/
 │   ├── legacy/                     # 可选逃生通道：VS 断点调试脚本（非核心流程）
 │   │   ├── Attach-VS.ps1           # 辅助 Visual Studio 附加到 ugraf.exe
@@ -140,17 +144,21 @@ dotnet build NX.LiveDebug.sln
 
 ```
 
+> **构建与加载位置注意**：不要直接把 `src\...\bin` 下的默认名 DLL 加载进 NX——NX 会锁住该文件，导致后续 `dotnet build` 报 MSB3027/MSB3061。测试请一律加载 `Builds\` 下的部署副本（由 `Install-Agent.ps1` 或 `nx_iterate_plugin` 生成）。若必须在 NX 已加载状态下重编整个解决方案，使用唯一身份：`dotnet build NX.LiveDebug.sln -p:LiveDebugBuildIdentity=<id>`（不要把 `-p:AssemblyName` 传给整个解决方案）。
+
 ### 2. 在 NX 中加载 Agent（每个 NX 实例仅需一次）
 
 由于外部进程无法直接向运行中的 NX 注入托管程序集，每个 NX 实例首次使用时需手动加载一次 Agent：
 
 1. 启动 Siemens NX 12.0.2 并打开一个测试部件（或运行 `.\scripts\Launch-NX.ps1 -WaitAgent` 启动隔离实例）。
 
-2. 在 NX 界面按 **`Ctrl+U`**，选择 `Builds\Agent\NX.LiveDebug.Agent.dll`。
+2. 在 NX 界面按 **`Ctrl+U`**，选择 `Builds\Agent\NX.LiveDebug.Agent.dll`（部署副本，不要选 `src\...\bin` 下的文件）。
 
 3. Agent 启动后会创建管道 `NX.LiveDebug.<NX进程PID>`，日志写入 `%TEMP%\NX.LiveDebug.Agent.log`。
 
 > 之后迭代测试任何插件均**无需再按 `Ctrl+U`**，由 Agent 在进程内自动加载执行。
+>
+> 可选：NX 启动自动加载（`startup` 目录 + `Startup()` 入口）的部署方式见 [INSTALLATION.md](docs/INSTALLATION.md#自动加载-agentnx-启动时)；该方式入口与部署包已就绪，本机真机实测状态见 [STATUS.md](docs/STATUS.md)。
 
 ### 3. 验证通信闭环
 
@@ -165,6 +173,16 @@ dotnet run --project src/NX.LiveDebug.Host -- probe <pid>
 dotnet run --project src/NX.LiveDebug.Host -- status <pid>
 dotnet run --project src/NX.LiveDebug.Host -- part <pid>
 
+```
+
+### 4. 一键真机自检
+
+NX 中已加载 Agent 后，直接运行（自动发现唯一在线实例，只读不改模型）：
+
+```powershell
+.\scripts\Smoke-Test.ps1                  # probe/runtime/part/run-source/日志/快照不变，全自动
+.\scripts\Smoke-Test.ps1 -NxPid 14080     # 多实例时指定 PID
+.\scripts\Smoke-Test.ps1 -WriteTest       # 额外做建模写测试：建块 -> delta 断言 -> undo -> 基线核对
 ```
 
 ---
@@ -362,7 +380,11 @@ dotnet run --project src/NX.LiveDebug.Host -- logs <pid>     # 取回日志尾�
 
 3. **撤销标记边界**：`undo` 调用 `Session.UndoToLastVisibleMark()`，请在专用测试部件或隔离实例中执行写模型测试，避免误撤正在编辑的模型操作。
 
+4. **构建/加载位置**：把 `src\...\bin` 下的 DLL 直接加载进 NX 会锁文件，导致默认 `dotnet build` 被 MSB3027 拦住；请加载 `Builds\` 副本，或用 `-p:LiveDebugBuildIdentity=<id>` 以唯一程序集名构建整个解决方案。
+
 ## 更多文档
+
+* [当前项目状态与验证索引](docs/STATUS.md)
 
 * [架构设计](docs/ARCHITECTURE.md)
 

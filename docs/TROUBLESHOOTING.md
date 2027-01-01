@@ -12,8 +12,22 @@
 
 ## `status` / `part` 返回 Agent 错误
 - 检查日志中的异常类型与堆栈；`get_exception <pid>` 可取最近异常。
-- 若报主线程调度相关错误，说明 `Control.Invoke` 未被 NX 消息循环处理——这是已知待实机验证项。
-- NX 模态对话框打开期间命令可能阻塞，关闭对话框后重试。
+- 主线程调度（`NxMainThreadDispatcher` 基于隐藏 WinForms `Control.Invoke`）已在多轮真机验证中确认可用（OwnerThread=1）；若报调度相关错误，先确认 Agent 进程仍存活、`%TEMP%\NX.LiveDebug.Agent.log` 有 `Dispatcher initialized` 记录。
+- NX 模态对话框打开期间命令可能阻塞，处理方式见下一节。
+
+## 模态对话框阻塞 / Host 超时
+
+现象：NX 弹出模态对话框（如保存确认、错误提示、命令参数面板的阻塞状态）期间，调用 `part` / `exec` / `run_source` 等需要主线程的命令会一直等待，直到对话框关闭或 Host 超时。
+
+原因：所有 NXOpen API 都必须经 `NxMainThreadDispatcher.Invoke` 在 NX UI 主线程同步执行；模态对话框占据 UI 主线程消息循环期间，投递的委托无法执行。Agent 无法在保证安全的前提下强杀主线程上的调用。
+
+处理与兜底：
+1. **人工关闭对话框**：命令会随即继续执行并返回；这是首选方式。
+2. **Host 超时**：`exec` / `verify` / 插件部署执行默认等待 **300000 ms（5 分钟）**，可用环境变量 `NXLIVEDEBUG_EXEC_TIMEOUT_MS=<毫秒>` 调整。超时后 Host 返回错误，但 NX 内被阻塞的调用仍会等对话框关闭后继续，不会自动取消。
+3. **协作式取消**：`nx_cancel_plugin`（或 `cancel <pid>`）仅设置进程内标志、不调度主线程，因此可与运行中的长任务并发到达；**只对主动轮询 `AgentCancellation.IsRequested`（或调用 `ThrowIfRequested()`）的长耗时插件有效**，无法打断模态对话框阻塞。
+4. **预防**：自动化测试尽量使用只读命令（`part`/`probe`）和显式确认的写操作；不在用户正在交互的 NX 会话上跑长任务；批处理前先确认无未关闭弹窗。
+
+> 尚未构造专门的模态对话框自动化复现用例；以上为架构行为与实测超时/取消机制的组合结论（见 [STATUS.md](STATUS.md)）。
 
 ## JSON 解析错误
 - Agent 与 Host 使用不同序列化器（DataContractJson / System.Text.Json），字段命名依赖 camelCase 一致。若修改 Contracts，需重新运行协议互通测试。
