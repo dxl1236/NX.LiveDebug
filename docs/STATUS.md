@@ -11,7 +11,8 @@
 | Agent | Named Pipe `NX.LiveDebug.<pid>` 在线；日志 `%TEMP%\NX.LiveDebug.Agent.log` |
 | Host | `dotnet build` 0 错误 0 警告；`--mcp` 返回 17 个工具 |
 | 一键自检 | `scripts/Smoke-Test.ps1`：只读 8 项全过；`-WriteTest` 12 项全过（建块 → 断言 → undo → 基线一致） |
-| 代码状态 | `master` 与 `origin/master` 同步 |
+| 代码状态 | `master` 与 `origin/master` 同步（清理 README/文档更新见后续提交） |
+| 本地部署形态 | 标准构建 0 警告 0 错误；`Builds/` 保留 `Agent`（标准部署）、`HolePlugin_DirectLoad`（直接加载验证）、`StartupAutoLoad`（启动自动加载样例），其余历史测试目录已清理 |
 
 ## 二、已验证能力
 

@@ -61,7 +61,7 @@
 
 - 打孔前设可见撤销标记 `NXLiveDebug_MaxFaceHole`。
 - 两轮打孔（run_source 与 iterate）后均执行 `nx_undo_last`：featureCount 17 → 16、bodyCount 恒为 1，用户模型完全恢复。
-- 测试部署目录 `Builds/Build_001` 与临时探查目录 `Builds/_holeprobe` 已清理；`Builds/` 下仅保留当前 NX 加载的 `Agent_v8`。
+- 测试部署目录 `Builds/Build_001` 与临时探查目录 `Builds/_holeprobe` 已清理；本地 `Builds/` 下保留 `Agent`（标准部署，`Install-Agent.ps1` 生成）与 `HolePlugin_DirectLoad`（第 7 节直接加载验证用），均被 `.gitignore` 忽略、不入库。
 
 ## 6. 结论
 

@@ -64,4 +64,4 @@
 **新发现并修复的小瑕疵**：`run_source` 编译失败时，响应 trace 混入了上一次执行的埋点。根因是编译异常在 `PluginExecutor.Execute` 的采集窗口之前抛出，命令层异常路径把 `PluginExecutor.LastTrace` 旧值填入失败响应。已在 `PluginExecutor.RunSource` 的编译 `catch` 中清空 `_lastTrace` 并重新抛出；修复已编译通过、部署为唯一名 `Builds/Agent_v6/NX.LiveDebug.Agent.v6.dll`，**待重启 NX 后 Ctrl+U 加载做真机确认**（同会话旧 loop 并存会因同名管道竞争导致连接不稳定，必须重启进程）。此瑕疵仅影响失败响应的 trace 展示，不影响 `success` / 异常类型 / 错误行号等正确性数据。
 
 > 编译注意：用默认路径 DLL 做 `run_plugin` / `verify_plugin` 后，NX 进程持有该文件锁，直接 `dotnet build` 会因 MSB3027 失败（非代码缺陷）；改用临时 `OutputPath` 编译得 0 错误 0 警告。本轮源码改动（trace 修复）与本文档尚未提交推送。
-- 验证产物 `Builds/Build_001`、`Build_002` 因 DLL 被 NX 占用未能删除，已被 `.gitignore` 覆盖，不入库；`Builds/Agent_v5/` 保留供后续使用。
+- 验证产物 `Builds/Build_001`、`Build_002` 因当时 DLL 被 NX 占用未能删除，已被 `.gitignore` 覆盖，不入库；`Builds/Agent_v5/` 曾保留供后续使用（属历史记录，这些目录已在后续清理中移除，现标准部署为 `Builds/Agent`）。

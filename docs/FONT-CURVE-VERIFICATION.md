@@ -64,7 +64,7 @@
 
 - 每次创建前设可见撤销标记；验证后 `undo` 恢复。
 - 模板中只对 `featureCount` / `bodyCount` 做断言，配合 `insideFace` 与 `bounds` 复核几何位置。
-- 测试目录 `Builds/FontCurve_Test/` 为本地运行产物，已被 `.gitignore` 的 `Builds/*` 规则忽略，不入库；源工程与文档入库。
+- 测试部署副本 `Builds/FontCurve_Test/` 属本地运行产物，验证后已清理；需要复验时可用 `-p:LiveDebugBuildIdentity=<id>` 重新构建，或用 `nx_iterate_plugin` 生成唯一名副本。`Builds/*` 被 `.gitignore` 忽略，不入库；源工程与文档入库。
 - 验证期间未保存部件；当前（验证结束时）`featureCount=15`、`bodyCount=11`，特征树与曲线集合无测试残留。
 
 ## 6. 已知限制
