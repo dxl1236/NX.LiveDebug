@@ -274,6 +274,21 @@ namespace NX.LiveDebug.Agent
                     }
                     catch (Exception) { }
                 }
+                // NX often resolves NXOpen lazily, so it may not yet appear in
+                // GetAssemblies() when the first run_source request arrives.
+                // Resolve the managed API folder from NX environment and the
+                // standard installation layout, then add the assemblies directly.
+                string[] managedDirs = new[] {
+                    Path.Combine(Environment.GetEnvironmentVariable("UGII_BASE_DIR") ?? string.Empty, "managed"),
+                    Path.Combine(Environment.GetEnvironmentVariable("UGII_BASE_DIR") ?? string.Empty, "NXBIN", "managed"),
+                    @"E:\Program Files\Siemens\NX 12.0\NXBIN\managed"
+                };
+                foreach (string dir in managedDirs)
+                    foreach (string name in new[] { "NXOpen.dll", "NXOpen.UF.dll", "NXOpen.Utilities.dll", "NXOpenUI.dll" })
+                    {
+                        string candidate = Path.Combine(dir, name);
+                        if (File.Exists(candidate)) AddDistinct(found, candidate);
+                    }
                 _nxReferences = found;
                 return found;
             }

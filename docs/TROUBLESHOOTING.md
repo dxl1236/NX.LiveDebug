@@ -43,6 +43,21 @@ netstandard facade 中，而编译引用集未包含该 facade，故报 CS0012�
    NX.LiveDebug.Contracts.AgentTrace.Emit("smoke","ok"); return "ok"; } }`）。若编译成功且
    `trace` 含 `smoke` 阶段，则确认版本正确；若报 CS0012，立即回查 Contracts 框架版本。
 
+## `run_source` 首次调用报 `CS0246` / 找不到 `NXOpen`
+
+症状：NX 刚启动、尚未使用建模功能时，第一次 `run_source`（或 `nx_run_source`）编译报
+`CS0246: 未能找到类型或命名空间名称“NXOpen”` / `CS0234`。
+
+根因：NX 对 `NXOpen.dll` 是懒加载的，冷启动后的 `AppDomain` 中可能还没有它，旧版
+`SourceCompiler` 只扫描已加载程序集，因而拿不到 NXOpen 编译引用。
+
+修复：`SourceCompiler.BuildReferences()` 会在已加载程序集之外，额外从
+`%UGII_BASE_DIR%\managed`、`%UGII_BASE_DIR%\NXBIN\managed` 及标准安装目录查找
+`NXOpen.dll` / `NXOpen.UF.dll` / `NXOpen.Utilities.dll` / `NXOpenUI.dll` 并去重加入引用。
+2026-12-20 的 GeomRefs Agent 已在冷启动 NX 12.0.2.9（PID 14080）上以「首次 `run_source`
+直接用 `NXOpen.Features` 与 `Parts.Work`」验证通过。若仍出现，确认 `UGII_BASE_DIR` 正确且
+`NXBIN\managed\NXOpen.dll` 存在。
+
 ## 插件加载失败（第二阶段）
 - 确认 `NX.LiveDebug.Contracts.dll` 与插件在同一可探测目录。
 - .NET Framework 默认 AppDomain 无法卸载已加载程序集——使用版本化目录（`Build_001`、`Build_002`...），不要覆盖已加载 DLL。

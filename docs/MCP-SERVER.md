@@ -62,6 +62,16 @@ Host 以 `dotnet NX.LiveDebug.Host.dll --mcp` 启动 MCP STDIO Server：
 
 见 `config/codex.config.toml`，合并到 `~/.codex/config.toml` 后重启 MCP 服务。
 
+本机实际配置目录为 `E:\Git\.codex\config.toml`（由 Codex 进程参数 `--mcp-launch-cwd E:\Git\.codex` 决定，不一定是 `C:\Users\Sloan\.codex`）。
+
+### 启动失败排查记录（2026-12-20）
+
+- 现象：Codex 界面显示「nx_live_debug 启动失败，耗时 3.8 秒 · 17 个工具」。
+- 历史根因：Codex 日志 `logs_2.sqlite` 中记录 `MCP server startup failed server_name="nx_live_debug" error=目录名称无效。(os error 267)`。这是 **启动工作目录无效**，不是 Host 或 NX 的问题——当时用裸 `dotnet` + DLL 参数，Codex 未能解析出有效 cwd。
+- 实测：手动以 stdin 发送 `initialize` / `tools/list` 给 Host，均能正常返回 17 个工具；Codex 服务列表日志也出现 `server_name=nx_live_debug: Service started ... server_info name="nx-live-debug"`，说明后端已可启动，界面文案是旧状态缓存。
+- 修复配置：改用 Host 自带 `NX.LiveDebug.Host.exe` 作为 `command`，`args=["--mcp"]`，并显式写 `cwd` 与 `startup_timeout_sec=30` / `tool_timeout_sec=120`。修改后重启 Codex 或把 MCP 开关关闭再打开即可刷新状态。
+- 注意：MCP 服务本身启动不依赖 NX；但 17 个工具中大部分需要 NX 进程已 Ctrl+U 加载 Agent，否则调用时 Named Pipe 超时。
+
 ## 验证结果
 
 ### 最新全量回归（2026-12-19，NX 12.0.2.9 真机，PID 6116）

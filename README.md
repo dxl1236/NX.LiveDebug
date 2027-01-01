@@ -86,6 +86,7 @@ NX.LiveDebug
 │   ├── LIVE-VERIFICATION.md        # NX 12.0.2 真机验证报告
 │   ├── ITERATE-VERIFICATION.md     # nx_iterate_plugin 真机验证报告
 │   ├── HOLE-PLUGIN-VERIFICATION.md # 最大面中心打孔插件开发与真机验收
+│   ├── FONT-CURVE-VERIFICATION.md  # 最大面文字曲线插件开发与真机验收
 │   ├── PHASE1-ACCEPTANCE.md        # 第一阶段验收记录
 │   └── TROUBLESHOOTING.md          # 常见故障排查
 ├── scripts/
@@ -101,7 +102,8 @@ NX.LiveDebug
 │   ├── NX.LiveDebug.Agent/         # NX 进程内常驻 Agent（含 SourceCompiler）
 │   ├── NX.LiveDebug.Host/          # 外部 Host CLI 与 MCP STDIO Server
 │   ├── NX.LiveDebug.SamplePlugin/  # 示例测试插件（含探针/建块/异常/取消演示）
-│   └── NX.LiveDebug.HolePlugin/    # 实战插件：实体最大面中心打孔（probe/punch + undo 保护）
+│   ├── NX.LiveDebug.HolePlugin/    # 实战插件：实体最大面中心打孔（probe/punch + undo 保护）
+│   └── NX.LiveDebug.FontCurvePlugin/ # 实战插件：最大面文字曲线（probe/create + 可见反馈）
 ├── Builds/                         # 运行时部署目录（仅 .gitkeep 入库，其余被 .gitignore 忽略）
 ├── .gitignore
 ├── LICENSE.txt
@@ -379,6 +381,8 @@ dotnet run --project src/NX.LiveDebug.Host -- logs <pid>     # 取回日志尾�
 * [`nx_iterate_plugin` 真机验证报告](docs/ITERATE-VERIFICATION.md)
 
 * [最大面中心打孔插件开发与真机验收](docs/HOLE-PLUGIN-VERIFICATION.md)
+
+* [最大面文字曲线插件开发与真机验收](docs/FONT-CURVE-VERIFICATION.md)
 
 * [第一阶段验收记录](docs/PHASE1-ACCEPTANCE.md)
 

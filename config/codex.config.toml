@@ -6,11 +6,16 @@
 # 注意：路径按本机实际位置调整；Windows 路径在 TOML 中用正斜杠。
 
 [mcp_servers.nx_live_debug]
-command = "dotnet"
-args = [
-    "E:/Git/source/NXLiveDebug/src/NX.LiveDebug.Host/bin/Debug/net8.0-windows/NX.LiveDebug.Host.dll",
-    "--mcp"
-]
+# 用 Host 自带 apphost（.exe）而不是裸 dotnet + DLL：
+# 1) 不依赖 PATH 中能否找到 dotnet；2) 避免 Codex 以无效目录启动进程
+# （历史报错：MCP server startup failed: 目录名称无效 (os error 267)）。
+command = "E:/Git/source/NXLiveDebug/src/NX.LiveDebug.Host/bin/Debug/net8.0-windows/NX.LiveDebug.Host.exe"
+args = ["--mcp"]
+# 显式给定有效工作目录，防止 Codex 继承到不存在/非法的 cwd。
+cwd = "E:/Git/source/NXLiveDebug"
+enabled = true
+startup_timeout_sec = 30
+tool_timeout_sec = 120
 
 # 可选：设置构建产物根目录环境变量
 # [mcp_servers.nx_live_debug.env]

@@ -9,9 +9,6 @@
 bin/
 obj/
 
-# 运行时部署产物（所有版本化目录均不入库，仅保留 Builds/.gitkeep）
-Builds/Agent/
-Builds/Agent_v*/
-Builds/Build_*/
-Builds/*Probe/
-Builds/_verify_*/
+# 运行时部署产物（所有子目录均不入库，仅保留 Builds/.gitkeep）
+Builds/*
+!Builds/.gitkeep
